@@ -1,0 +1,29 @@
+name: touch_assistant
+description: A Flutter-powered Android floating touch assistant.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_symbols_icons: ^4.2808.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/app_logo.png
+  fonts:
+    - family: Allo
+      fonts:
+        - asset: assets/fonts/AlloVariable.ttf
+    - family: Organize
+      fonts:
+        - asset: assets/fonts/OrganizeVariable.ttf

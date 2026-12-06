@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Nimo</string>
+    <string name="accessibility_service_description">Nimo uses accessibility actions only when you tap a shortcut, such as Home, Back, screenshot, lock screen, notifications or the Android power menu. It does not read screen content or collect accessibility events.</string>
+</resources>
