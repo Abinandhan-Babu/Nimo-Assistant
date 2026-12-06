@@ -23,6 +23,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.media.AudioManager
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -49,6 +52,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -93,7 +97,8 @@ class FloatingAssistantService : Service() {
         val angleDeg: Double,
         val iconRes: Int,
         val label: String,
-        val action: String
+        val action: String,
+        val customDrawable: Drawable? = null
     )
 
     /**
@@ -135,6 +140,7 @@ class FloatingAssistantService : Service() {
 
     companion object {
         const val ACTION_REFRESH_CONFIG = "com.example.touch_assistant.REFRESH_CONFIG"
+        const val ACTION_RESET_POSITION = "com.example.touch_assistant.RESET_POSITION"
         @Volatile private var activeInstance: FloatingAssistantService? = null
         val isRunning: Boolean
             get() = activeInstance != null
@@ -166,6 +172,9 @@ class FloatingAssistantService : Service() {
 
     private fun readPrefs() = getSharedPreferences("touch_assistant_prefs", MODE_PRIVATE)
 
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (color and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
+
     private fun currentPalette(): ThemePalette = when (readPrefs().getString("hub_theme", "dark")) {
         "blue" -> ThemePalette(
             hubBg = 0xF20A5CE6.toInt(),
@@ -185,15 +194,29 @@ class FloatingAssistantService : Service() {
             accentIcon = 0xFFFFFFFF.toInt(),
             rippleRing = 0x22000000
         )
-        else -> ThemePalette(
-            hubBg = COLOR_HUB_BG,
-            hubStroke = COLOR_HUB_STROKE,
-            ringBtnBg = COLOR_RING_BTN_BG,
-            ringIcon = COLOR_RING_ICON,
-            accentBg = COLOR_ACCENT_BG,
-            accentIcon = COLOR_ACCENT_ICON,
-            rippleRing = COLOR_RIPPLE_LIGHT
-        )
+        else -> if (isSystemDarkMode() && Build.VERSION.SDK_INT >= 31) {
+            // Matches M3 Dynamic Color sheet visual (surfaceContainerLow + primary/onPrimary)
+            ThemePalette(
+                hubBg = withAlpha(getColor(android.R.color.system_neutral1_900), 0xF5),
+                hubStroke = 0x28FFFFFF,
+                ringBtnBg = getColor(android.R.color.system_neutral1_800),
+                ringIcon = 0xFFE8EAED.toInt(),
+                accentBg = getColor(android.R.color.system_accent1_200),
+                accentIcon = getColor(android.R.color.system_accent1_900),
+                rippleRing = COLOR_RIPPLE_LIGHT
+            )
+        } else {
+            // Matches app's #101929 deep-navy floating sheet visual
+            ThemePalette(
+                hubBg = 0xF5101929.toInt(),
+                hubStroke = 0x24FFFFFF,
+                ringBtnBg = 0x24FFFFFF,
+                ringIcon = 0xFFFFFFFF.toInt(),
+                accentBg = 0xFFFFFFFF.toInt(),
+                accentIcon = 0xFF1D36A8.toInt(),
+                rippleRing = COLOR_RIPPLE_LIGHT
+            )
+        }
     }
 
     private fun bubbleSizeDp(): Int = when (readPrefs().getString("bubble_size", "medium")) {
@@ -288,10 +311,41 @@ class FloatingAssistantService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_REFRESH_CONFIG) {
-            applyBubbleConfig()
+        when (intent?.action) {
+            ACTION_REFRESH_CONFIG -> applyBubbleConfig()
+            ACTION_RESET_POSITION -> {
+                removePanel(animated = false)
+                bubbleParams?.let { bp ->
+                    bp.x = dp(14)
+                    bp.y = dp(240)
+                    bubble?.let { bView ->
+                        bView.visibility = View.VISIBLE
+                        bView.alpha = baseAlpha()
+                        try { windowManager.updateViewLayout(bView, bp) } catch (_: Exception) {}
+                    }
+                }
+            }
         }
         return START_STICKY
+    }
+
+    private fun showUserToast(message: String) {
+        mainHandler.post {
+            try {
+                Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun clampBubbleToScreen() {
+        val view = bubble ?: return
+        val params = bubbleParams ?: return
+        val maxX = (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - params.height - dp(24)).coerceAtLeast(dp(24))
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(dp(24), maxY)
+        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
     }
 
     private fun isSystemDarkMode(): Boolean = when (readPrefs().getString("theme_mode", "system")) {
@@ -309,6 +363,9 @@ class FloatingAssistantService : Service() {
             logoBitmap = null
             logoBitmapIsDark = null
         }
+        // Prevent bubble from getting stuck off-screen after rotation or foldable resize
+        if (panelBackdrop != null) removePanel(animated = false)
+        clampBubbleToScreen()
         // Always redraw the floating rounded-square assistant on Light/Dark or Material You change
         bubble?.invalidate()
         bubble?.getChildAt(0)?.invalidate()
@@ -643,10 +700,22 @@ class FloatingAssistantService : Service() {
                 else -> true
             }
         }
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            showUserToast("Display over other apps permission is required for Nimo.")
+            stopSelf()
+            return
+        }
         bubble = container
         bubbleParams = params
-        windowManager.addView(container, params)
-        scheduleAutoDim()
+        try {
+            windowManager.addView(container, params)
+            scheduleAutoDim()
+        } catch (_: Exception) {
+            bubble = null
+            bubbleParams = null
+            showUserToast("Unable to show floating assistant on this screen.")
+            stopSelf()
+        }
     }
 
     private fun togglePanel() {
@@ -675,6 +744,15 @@ class FloatingAssistantService : Service() {
         val bubbleCenterY = (bParams?.y ?: dp(240)).toFloat() + bubbleH / 2f
         val startTx = bubbleCenterX - screenW / 2f
         val startTy = bubbleCenterY - screenH / 2f
+        // Open IN PLACE right where the user tapped (clamped safely inside screen edges)
+        val edgeMarginX = dp(12).toFloat()
+        val edgeMarginY = dp(36).toFloat()
+        val minCenterX = hubSize / 2f + edgeMarginX
+        val maxCenterX = (screenW - hubSize / 2f - edgeMarginX).coerceAtLeast(minCenterX)
+        val minCenterY = hubSize / 2f + edgeMarginY
+        val maxCenterY = (screenH - hubSize / 2f - edgeMarginY).coerceAtLeast(minCenterY)
+        val endTx = bubbleCenterX.coerceIn(minCenterX, maxCenterX) - screenW / 2f
+        val endTy = bubbleCenterY.coerceIn(minCenterY, maxCenterY) - screenH / 2f
         val startScale = (bubbleW / hubSize.toFloat()).coerceIn(0.16f, 0.45f)
 
         val hub = MorphingHubView(palette).apply {
@@ -699,7 +777,9 @@ class FloatingAssistantService : Service() {
         ) {
             triggerHaptic(heavy = false)
             removePanel(animated = true)
-            TouchAccessibilityService.perform("home")
+            if (!TouchAccessibilityService.perform("home")) {
+                showUserToast("Accessibility service disconnected. Re-enable Nimo in Settings.")
+            }
         }.apply {
             alpha = 0f
             scaleX = 0.5f
@@ -719,33 +799,43 @@ class FloatingAssistantService : Service() {
             ?.take(6)
             .orEmpty()
         val activeIds = if (savedIds.isNotEmpty()) savedIds else listOf(
-            "torch", "screenshot", "lock", "power", "notifications", "back"
+            "lock", "back", "recents", "screenshot", "torch", "power"
         )
         val stepDeg = 360.0 / activeIds.size
         val actions = activeIds.mapIndexed { idx, id ->
             val angle = -120.0 + idx * stepDeg
-            when (id) {
-                "torch" -> RadialAction(angle, R.drawable.ic_ta_flashlight, "Flashlight", "torch")
-                "screenshot" -> RadialAction(angle, R.drawable.ic_ta_screenshot, "Screenshot", "screenshot")
-                "lock" -> RadialAction(angle, R.drawable.ic_ta_lock, "Lock screen", "lock")
-                "power" -> RadialAction(angle, R.drawable.ic_ta_power, "Power menu", "power")
-                "notifications" -> RadialAction(angle, R.drawable.ic_ta_notifications, "Notifications", "notifications")
-                "quick_settings" -> RadialAction(angle, R.drawable.ic_ta_quick_settings, "Quick settings", "quick_settings")
-                "recents" -> RadialAction(angle, R.drawable.ic_ta_recents, "Recents", "recents")
-                "split_screen" -> RadialAction(angle, R.drawable.ic_ta_split_screen, "Split screen", "split_screen")
-                "all_apps" -> RadialAction(angle, R.drawable.ic_ta_all_apps, "App drawer", "all_apps")
-                "accessibility_menu" -> RadialAction(angle, R.drawable.ic_ta_accessibility, "Accessibility menu", "accessibility_menu")
-                "dismiss_shade" -> RadialAction(angle, R.drawable.ic_ta_dismiss_shade, "Close shade", "dismiss_shade")
-                "screen_off" -> RadialAction(angle, R.drawable.ic_ta_screen_off, "Screen blackout", "screen_off")
-                else -> RadialAction(angle, R.drawable.ic_ta_back, "Back", "back")
+            if (id.startsWith("app:")) {
+                val pkg = id.removePrefix("app:")
+                val label = AssistantRepo.getAppLabel(this, pkg)
+                val drawable = AssistantRepo.getAppIcon(this, pkg)
+                RadialAction(angle, R.drawable.ic_ta_all_apps, label, id, customDrawable = drawable)
+            } else {
+                when (id) {
+                    "lock" -> RadialAction(angle, R.drawable.ic_ta_lock, "Lock", "lock")
+                    "back" -> RadialAction(angle, R.drawable.ic_ta_back, "Back", "back")
+                    "recents" -> RadialAction(angle, R.drawable.ic_ta_recents, "Recent", "recents")
+                    "screenshot" -> RadialAction(angle, R.drawable.ic_ta_screenshot, "Screenshot", "screenshot")
+                    "screen_off" -> RadialAction(angle, R.drawable.ic_ta_screen_off, "Blackout", "screen_off")
+                    "torch" -> RadialAction(angle, R.drawable.ic_ta_flashlight, "Flashlight", "torch")
+                    "power" -> RadialAction(angle, R.drawable.ic_ta_power, "Power Menu", "power")
+                    "auto_brightness" -> RadialAction(angle, R.drawable.ic_ta_auto_brightness, "Auto Brightness", "auto_brightness")
+                    "auto_rotate" -> RadialAction(angle, R.drawable.ic_ta_auto_rotate, "Auto Rotate", "auto_rotate")
+                    "volume_up" -> RadialAction(angle, R.drawable.ic_ta_volume_up, "Volume +", "volume_up")
+                    "volume_down" -> RadialAction(angle, R.drawable.ic_ta_volume_down, "Volume -", "volume_down")
+                    "volume_mute" -> RadialAction(angle, R.drawable.ic_ta_volume_mute, "Mute Volume", "volume_mute")
+                    else -> RadialAction(angle, R.drawable.ic_ta_back, "Back", "back")
+                }
             }
         }
 
         actions.forEach { item ->
             val isTorchActive = item.action == "torch" && TorchController.isOn()
-            val bgColor = if (isTorchActive) palette.accentBg else palette.ringBtnBg
-            val tintColor = if (isTorchActive) palette.accentIcon else palette.ringIcon
-            val rippleColor = if (isTorchActive) COLOR_RIPPLE_DARK else palette.rippleRing
+            val isAutoBrightnessActive = item.action == "auto_brightness" && isAutoBrightnessEnabled()
+            val isAutoRotateActive = item.action == "auto_rotate" && isAutoRotateEnabled()
+            val isActiveState = isTorchActive || isAutoBrightnessActive || isAutoRotateActive
+            val bgColor = if (isActiveState) palette.accentBg else palette.ringBtnBg
+            val tintColor = if (isActiveState) palette.accentIcon else palette.ringIcon
+            val rippleColor = if (isActiveState) COLOR_RIPPLE_DARK else palette.rippleRing
 
             lateinit var iconView: ImageView
             val btn = FrameLayout(this).apply {
@@ -754,39 +844,116 @@ class FloatingAssistantService : Service() {
                 isClickable = true
                 isFocusable = true
                 iconView = ImageView(this@FloatingAssistantService).apply {
-                    setImageResource(item.iconRes)
-                    imageTintList = ColorStateList.valueOf(tintColor)
+                    if (item.customDrawable != null) {
+                        setImageDrawable(item.customDrawable)
+                        imageTintList = null
+                    } else {
+                        setImageResource(item.iconRes)
+                        imageTintList = ColorStateList.valueOf(tintColor)
+                    }
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 }
-                addView(iconView, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+                val iconDim = if (item.customDrawable != null) dp(30) else dp(26)
+                addView(iconView, FrameLayout.LayoutParams(iconDim, iconDim, Gravity.CENTER))
                 attachSpringPress(this)
                 setOnClickListener {
                     triggerHaptic(heavy = false)
-                    when (item.action) {
-                        "torch" -> {
-                            TorchController.toggle(this@FloatingAssistantService)
-                            val nowOn = TorchController.isOn()
-                            background = rippleSquircle(
-                                if (nowOn) palette.accentBg else palette.ringBtnBg,
-                                if (nowOn) COLOR_RIPPLE_DARK else palette.rippleRing
-                            )
-                            iconView.imageTintList = ColorStateList.valueOf(
-                                if (nowOn) palette.accentIcon else palette.ringIcon
-                            )
+                    when {
+                        item.action.startsWith("app:") -> {
+                            val pkg = item.action.removePrefix("app:")
+                            removePanel(animated = true)
+                            try {
+                                val launch = packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                if (launch != null) {
+                                    startActivity(launch)
+                                } else {
+                                    showUserToast("That app is no longer installed.")
+                                }
+                            } catch (_: Exception) {
+                                showUserToast("Couldn't open that app.")
+                            }
                         }
-                        "screenshot" -> {
+                        item.action == "torch" -> {
+                            val ok = TorchController.toggle(this@FloatingAssistantService)
+                            if (!ok) {
+                                showUserToast("Flashlight is unavailable right now.")
+                            } else {
+                                val nowOn = TorchController.isOn()
+                                background = rippleSquircle(
+                                    if (nowOn) palette.accentBg else palette.ringBtnBg,
+                                    if (nowOn) COLOR_RIPPLE_DARK else palette.rippleRing
+                                )
+                                iconView.imageTintList = ColorStateList.valueOf(
+                                    if (nowOn) palette.accentIcon else palette.ringIcon
+                                )
+                            }
+                        }
+                        item.action == "auto_brightness" -> {
+                            if (ensureWriteSettings()) {
+                                val next = !isAutoBrightnessEnabled()
+                                Settings.System.putInt(
+                                    contentResolver,
+                                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                                    if (next) Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                                    else Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                                )
+                                background = rippleSquircle(
+                                    if (next) palette.accentBg else palette.ringBtnBg,
+                                    if (next) COLOR_RIPPLE_DARK else palette.rippleRing
+                                )
+                                iconView.imageTintList = ColorStateList.valueOf(
+                                    if (next) palette.accentIcon else palette.ringIcon
+                                )
+                            }
+                        }
+                        item.action == "auto_rotate" -> {
+                            if (ensureWriteSettings()) {
+                                val next = !isAutoRotateEnabled()
+                                Settings.System.putInt(
+                                    contentResolver,
+                                    Settings.System.ACCELEROMETER_ROTATION,
+                                    if (next) 1 else 0
+                                )
+                                background = rippleSquircle(
+                                    if (next) palette.accentBg else palette.ringBtnBg,
+                                    if (next) COLOR_RIPPLE_DARK else palette.rippleRing
+                                )
+                                iconView.imageTintList = ColorStateList.valueOf(
+                                    if (next) palette.accentIcon else palette.ringIcon
+                                )
+                            }
+                        }
+                        item.action == "volume_up" -> {
+                            val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+                            am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                        }
+                        item.action == "volume_down" -> {
+                            val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+                            am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                        }
+                        item.action == "volume_mute" -> {
+                            val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+                            am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI)
+                        }
+                        item.action == "screenshot" -> {
                             removePanel(animated = false)
                             mainHandler.postDelayed({
-                                TouchAccessibilityService.perform("screenshot")
+                                if (!TouchAccessibilityService.perform("screenshot")) {
+                                    showUserToast("Screenshot unavailable or Accessibility disconnected.")
+                                }
                             }, 160L)
                         }
-                        "screen_off" -> {
+                        item.action == "screen_off" -> {
                             removePanel(animated = false)
-                            showBlackoutOverlay()
+                            mainHandler.postDelayed({ showBlackoutOverlay() }, 160L)
                         }
                         else -> {
                             removePanel(animated = true)
-                            TouchAccessibilityService.perform(item.action)
+                            if (!TouchAccessibilityService.perform(item.action)) {
+                                showUserToast("Accessibility service disconnected. Re-enable Nimo in Settings.")
+                            }
                         }
                     }
                 }
@@ -806,12 +973,60 @@ class FloatingAssistantService : Service() {
             childViews.add(btn)
         }
 
+        val metricsArray = floatArrayOf(startTx, startTy, endTx, endTy, startScale)
+
+        // Allow dragging the expanded radial menu anywhere on screen!
+        var hubDownRawX = 0f
+        var hubDownRawY = 0f
+        var hubStartDragTx = 0f
+        var hubStartDragTy = 0f
+        val maxDragTx = (screenW / 2f - hubSize / 2f - edgeMarginX).coerceAtLeast(0f)
+        val maxDragTy = (screenH / 2f - hubSize / 2f - edgeMarginY).coerceAtLeast(0f)
+        hub.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    hubDownRawX = event.rawX
+                    hubDownRawY = event.rawY
+                    hubStartDragTx = v.translationX
+                    hubStartDragTy = v.translationY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val newTx = (hubStartDragTx + (event.rawX - hubDownRawX)).coerceIn(-maxDragTx, maxDragTx)
+                    val newTy = (hubStartDragTy + (event.rawY - hubDownRawY)).coerceIn(-maxDragTy, maxDragTy)
+                    v.translationX = newTx
+                    v.translationY = newTy
+                    // Keep bubble & collapse target synced with the moved expanded hub
+                    metricsArray[2] = newTx
+                    metricsArray[3] = newTy
+                    bubbleParams?.let { bp ->
+                        val newCenterX = screenW / 2f + newTx
+                        val newCenterY = screenH / 2f + newTy
+                        val maxBx = (screenW.toInt() - bp.width).coerceAtLeast(0)
+                        val maxBy = (screenH.toInt() - bp.height - dp(24)).coerceAtLeast(dp(24))
+                        bp.x = (screenW - newCenterX - bp.width / 2f).roundToInt().coerceIn(0, maxBx)
+                        bp.y = (newCenterY - bp.height / 2f).roundToInt().coerceIn(dp(24), maxBy)
+                        bubble?.let { bView ->
+                            try { windowManager.updateViewLayout(bView, bp) } catch (_: Exception) {}
+                        }
+                        val updatedBubbleCenterX = screenW - bp.x.toFloat() - bp.width / 2f
+                        val updatedBubbleCenterY = bp.y.toFloat() + bp.height / 2f
+                        metricsArray[0] = updatedBubbleCenterX - screenW / 2f
+                        metricsArray[1] = updatedBubbleCenterY - screenH / 2f
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+
         val backdrop = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             isClickable = true
             setOnClickListener { removePanel(animated = true) }
             addView(hub, FrameLayout.LayoutParams(hubSize, hubSize, Gravity.CENTER))
-            tag = Triple(hub, childViews, floatArrayOf(startTx, startTy, startScale))
+            tag = Triple(hub, childViews, metricsArray)
         }
 
         val params = WindowManager.LayoutParams(
@@ -823,7 +1038,14 @@ class FloatingAssistantService : Service() {
         ).apply { gravity = Gravity.CENTER }
 
         panelBackdrop = backdrop
-        windowManager.addView(backdrop, params)
+        try {
+            windowManager.addView(backdrop, params)
+        } catch (_: Exception) {
+            panelBackdrop = null
+            bubble?.visibility = View.VISIBLE
+            showUserToast("Couldn't open menu. Try repairing Nimo in Settings.")
+            return
+        }
 
         // M3 Expressive fluid morph: Scallop bubble -> Circular radial menu
         activeMorphAnimator?.cancel()
@@ -834,8 +1056,8 @@ class FloatingAssistantService : Service() {
                 val raw = anim.animatedValue as Float
                 val t = raw.coerceIn(0f, 1f)
                 hub.morphProgress = raw
-                hub.translationX = startTx * (1f - raw)
-                hub.translationY = startTy * (1f - raw)
+                hub.translationX = startTx + (endTx - startTx) * raw
+                hub.translationY = startTy + (endTy - startTy) * raw
                 val s = startScale + (1f - startScale) * raw
                 hub.scaleX = s
                 hub.scaleY = s
@@ -853,6 +1075,34 @@ class FloatingAssistantService : Service() {
             }
             start()
         }
+    }
+
+    private fun isAutoBrightnessEnabled(): Boolean = try {
+        Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) ==
+            Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun isAutoRotateEnabled(): Boolean = try {
+        Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun ensureWriteSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this)) return true
+        removePanel(animated = false)
+        showUserToast("Allow 'Modify system settings' for Nimo to use this shortcut.")
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                Uri.parse("package:$packageName")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+        return false
     }
 
     private fun createIconButton(
@@ -961,7 +1211,9 @@ class FloatingAssistantService : Service() {
         val (hub, childViews, metrics) = payload
         val startTx = metrics[0]
         val startTy = metrics[1]
-        val startScale = metrics[2]
+        val endTx = metrics[2]
+        val endTy = metrics[3]
+        val startScale = metrics[4]
 
         activeMorphAnimator?.cancel()
         activeMorphAnimator = ValueAnimator.ofFloat(hub.morphProgress.coerceIn(0f, 1f), 0f).apply {
@@ -970,8 +1222,8 @@ class FloatingAssistantService : Service() {
             addUpdateListener { anim ->
                 val t = (anim.animatedValue as Float).coerceIn(0f, 1f)
                 hub.morphProgress = t
-                hub.translationX = startTx * (1f - t)
-                hub.translationY = startTy * (1f - t)
+                hub.translationX = startTx + (endTx - startTx) * t
+                hub.translationY = startTy + (endTy - startTy) * t
                 val s = startScale + (1f - startScale) * t
                 hub.scaleX = s
                 hub.scaleY = s
@@ -1068,11 +1320,12 @@ class FloatingAssistantService : Service() {
     /**
      * Full-screen pure AMOLED blackout view:
      * - Draws Android Always-On-Display style hollow stroke header typography
-     * - Requires a steady 5-second single-finger hold to wake
+     * - Requires a steady 3-second single-finger hold to remove the black screen
      * - Rejects palm touches (TOOL_TYPE_PALM, large touchMajor/size, FLAG_CANCELED) and multi-touch
      */
     private inner class AmoledBlackoutView : FrameLayout(this@FloatingAssistantService) {
-        private val holdDurationMs = 5000L
+        private val holdDurationMs = 3000L
+        private val holdDurationSec = (holdDurationMs / 1000L).toInt()
         private val organizeTypeface: Typeface = try {
             if (Build.VERSION.SDK_INT >= 26) resources.getFont(R.font.organize_variable)
             else Typeface.DEFAULT_BOLD
@@ -1142,6 +1395,8 @@ class FloatingAssistantService : Service() {
             setWillNotDraw(false)
             isClickable = true
             isFocusable = true
+            contentDescription =
+                "Screen blacked out. Long press for $holdDurationSec seconds to remove the black screen."
             // Show AMOLED stroke prompt initially, then fade to pure pitch-black
             mainHandler.postDelayed(fadeOutRunnable, 2200L)
         }
@@ -1175,6 +1430,9 @@ class FloatingAssistantService : Service() {
         private fun startHold() {
             holding = true
             holdProgress = 0f
+            announceForAccessibility(
+                "Keep holding for $holdDurationSec seconds to remove the black screen."
+            )
             mainHandler.removeCallbacks(fadeOutRunnable)
             mainHandler.removeCallbacks(unlockRunnable)
             mainHandler.postDelayed(unlockRunnable, holdDurationMs)
@@ -1285,18 +1543,18 @@ class FloatingAssistantService : Service() {
             ringProgressPaint.alpha = (240 * uiAlpha).roundToInt()
 
             if (holding) {
-                val secsLeft = ((1f - holdProgress) * 5f).toInt() + 1
+                val secsLeft = ((1f - holdProgress) * holdDurationSec).toInt() + 1
                 val ringRadius = dp(58).toFloat()
                 ringRect.set(cx - ringRadius, cy - ringRadius - dp(34), cx + ringRadius, cy + ringRadius - dp(34))
                 canvas.drawOval(ringRect, ringTrackPaint)
                 canvas.drawArc(ringRect, -90f, 360f * holdProgress, false, ringProgressPaint)
 
                 val numY = ringRect.centerY() - (strokeHeaderPaint.descent() + strokeHeaderPaint.ascent()) / 2f
-                canvas.drawText("${secsLeft.coerceIn(1, 5)}S", cx, numY, strokeHeaderPaint)
-                canvas.drawText("KEEP HOLDING TO UNLOCK", cx, ringRect.bottom + dp(40), strokeSubPaint)
+                canvas.drawText("${secsLeft.coerceIn(1, holdDurationSec)}S", cx, numY, strokeHeaderPaint)
+                canvas.drawText("KEEP HOLDING TO REMOVE", cx, ringRect.bottom + dp(40), strokeSubPaint)
             } else {
-                canvas.drawText("LONG PRESS 5 SEC", cx, cy - dp(12), strokeHeaderPaint)
-                canvas.drawText("TO UNLOCK", cx, cy + dp(38), strokeHeaderPaint)
+                canvas.drawText("LONG PRESS $holdDurationSec SEC", cx, cy - dp(12), strokeHeaderPaint)
+                canvas.drawText("TO REMOVE", cx, cy + dp(38), strokeHeaderPaint)
                 canvas.drawText("ONE FINGER ONLY", cx, cy + dp(78), strokeSubPaint)
             }
         }

@@ -50,6 +50,8 @@ class TouchAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var instance: TouchAccessibilityService? = null
 
+        fun isConnected(): Boolean = instance != null
+
         fun perform(action: String): Boolean = instance?.runAction(action) ?: false
     }
 }

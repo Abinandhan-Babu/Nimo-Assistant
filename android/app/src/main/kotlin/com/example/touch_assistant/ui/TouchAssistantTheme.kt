@@ -197,6 +197,7 @@ data class TouchUiPalette(
     val sheetRowPressed: Color,
     val dialogBg: Color,
     val toastBg: Color,
+    val toastContent: Color,
     val accent: Color,
     val onAccent: Color,
     val logoRes: Int
@@ -222,6 +223,7 @@ private val LightUiPalette = TouchUiPalette(
     sheetRowPressed = Color.White.copy(alpha = 0.22f),
     dialogBg = Color(0xFF152033),
     toastBg = Color(0xFF101929),
+    toastContent = Color.White,
     accent = Color(0xFF0A74FF),
     onAccent = Color.White,
     logoRes = R.drawable.ic_launcher_light
@@ -251,7 +253,8 @@ private fun m3DarkUiPalette(cs: ColorScheme): TouchUiPalette = TouchUiPalette(
     sheetRowSelected = cs.secondaryContainer.copy(alpha = 0.65f),
     sheetRowPressed = cs.surfaceContainerHighest,
     dialogBg = cs.surfaceContainerHigh,
-    toastBg = cs.surfaceContainerHighest,
+    toastBg = cs.inverseSurface,
+    toastContent = cs.inverseOnSurface,
     accent = cs.primary,
     onAccent = cs.onPrimary,
     logoRes = R.drawable.ic_launcher_dark

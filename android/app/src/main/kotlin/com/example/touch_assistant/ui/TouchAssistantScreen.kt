@@ -32,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,7 +69,6 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -86,12 +87,15 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ScreenshotMonitor
 import androidx.compose.material.icons.rounded.Splitscreen
-import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,6 +106,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -117,6 +122,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -135,10 +141,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -154,21 +165,32 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
+import androidx.core.graphics.drawable.toBitmap
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.toPath
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.touch_assistant.AssistantRepo
 import com.example.touch_assistant.AssistantSettings
+import com.example.touch_assistant.CrashRecovery
+import com.example.touch_assistant.InstalledApp
 import com.example.touch_assistant.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -281,19 +303,18 @@ private data class ShortcutDef(
 )
 
 private val allShortcuts = listOf(
-    ShortcutDef("torch", "Flashlight", "Toggle camera torch on or off", Icons.Rounded.FlashlightOn, null, Color(0xFFF3ECD2), Color(0xFF3D3418), Color(0xFFFFD60A)),
-    ShortcutDef("screen_off", "Screen blackout", "Tap to black out OLED, long press 5s to wake", Icons.Rounded.DarkMode, null, Color(0xFFD6E4FA), Color(0xFF132D54), Color(0xFF818CF8)),
-    ShortcutDef("screenshot", "Screenshot", "Capture screen without overlay", Icons.Rounded.ScreenshotMonitor, null, Color(0xFFF0D9E8), Color(0xFF462238), Color(0xFFFF4D9E)),
-    ShortcutDef("lock", "Lock screen", "Put your phone to sleep instantly", Icons.Rounded.Lock, null, Color(0xFFDDD8F8), Color(0xFF2A2256), Color(0xFFC084FC)),
-    ShortcutDef("power", "Power menu", "Open Android system power controls", Icons.Rounded.PowerSettingsNew, null, Color(0xFFD2EAF8), Color(0xFF12364C), Color(0xFFFF5C5C)),
-    ShortcutDef("notifications", "Notifications", "Pull down the notification shade", Icons.Rounded.Notifications, null, Color(0xFFD5EDE2), Color(0xFF173B2E), Color(0xFF84CC16)),
+    ShortcutDef("lock", "Lock", "Put your phone to sleep instantly", Icons.Rounded.Lock, null, Color(0xFFDDD8F8), Color(0xFF2A2256), Color(0xFFC084FC)),
     ShortcutDef("back", "Back", "Navigate back in any app", null, "←", Color(0xFFF2DFD3), Color(0xFF462818), Color(0xFFFF9F0A)),
-    ShortcutDef("quick_settings", "Quick settings", "Expand Android quick controls", Icons.Rounded.Tune, null, Color(0xFFE7DBF5), Color(0xFF331F4C), Color(0xFF38BDF8)),
-    ShortcutDef("recents", "Recent apps", "Open the app switcher", Icons.Rounded.Apps, null, Color(0xFFD4E6FA), Color(0xFF153359), Color(0xFF2DD4BF)),
-    ShortcutDef("split_screen", "Split screen", "Toggle split-screen multitasking", Icons.Rounded.Splitscreen, null, Color(0xFFD2EEF2), Color(0xFF0E3B42), Color(0xFF22D3EE)),
-    ShortcutDef("all_apps", "App drawer", "Open all installed apps", Icons.Rounded.GridView, null, Color(0xFFF5EDD4), Color(0xFF3F3412), Color(0xFFFBBF24)),
-    ShortcutDef("accessibility_menu", "Accessibility menu", "Trigger Android accessibility shortcut", Icons.Rounded.AccessibilityNew, null, Color(0xFFE6DCF6), Color(0xFF311E50), Color(0xFF60A5FA)),
-    ShortcutDef("dismiss_shade", "Close shade", "Collapse notifications or quick settings", Icons.Rounded.ExpandLess, null, Color(0xFFD8EFE5), Color(0xFF153A2B), Color(0xFF34D399))
+    ShortcutDef("recents", "Recent", "Open the app switcher", Icons.Rounded.Apps, null, Color(0xFFD4E6FA), Color(0xFF153359), Color(0xFF2DD4BF)),
+    ShortcutDef("screenshot", "Screenshot", "Capture screen without overlay", Icons.Rounded.ScreenshotMonitor, null, Color(0xFFF0D9E8), Color(0xFF462238), Color(0xFFFF4D9E)),
+    ShortcutDef("screen_off", "Screen Blackout", "Black out the screen, hold 3s to remove", Icons.Rounded.DarkMode, null, Color(0xFFD6E4FA), Color(0xFF132D54), Color(0xFF818CF8)),
+    ShortcutDef("torch", "Flashlight", "Toggle camera torch on or off", Icons.Rounded.FlashlightOn, null, Color(0xFFF3ECD2), Color(0xFF3D3418), Color(0xFFFFD60A)),
+    ShortcutDef("power", "Power Menu", "Open Android system power controls", Icons.Rounded.PowerSettingsNew, null, Color(0xFFD2EAF8), Color(0xFF12364C), Color(0xFFFF5C5C)),
+    ShortcutDef("auto_brightness", "Auto Brightness", "Toggle adaptive screen brightness", Icons.Rounded.BrightnessAuto, null, Color(0xFFF5EDD4), Color(0xFF3F3412), Color(0xFFFBBF24)),
+    ShortcutDef("auto_rotate", "Auto Rotate", "Toggle screen auto-rotation", Icons.Rounded.ScreenRotation, null, Color(0xFFD2EEF2), Color(0xFF0E3B42), Color(0xFF22D3EE)),
+    ShortcutDef("volume_up", "Volume +", "Increase media volume", Icons.Rounded.VolumeUp, null, Color(0xFFD5EDE2), Color(0xFF173B2E), Color(0xFF34D399)),
+    ShortcutDef("volume_down", "Volume -", "Decrease media volume", Icons.Rounded.VolumeDown, null, Color(0xFFE7DBF5), Color(0xFF331F4C), Color(0xFF38BDF8)),
+    ShortcutDef("volume_mute", "Mute Volume", "Mute or unmute media audio", Icons.Rounded.VolumeOff, null, Color(0xFFE6DCF6), Color(0xFF311E50), Color(0xFF818CF8))
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
@@ -307,9 +328,11 @@ fun TouchAssistantApp(
     val palette = LocalTouchPalette.current
 
     var accessibilityEnabled by remember { mutableStateOf(AssistantRepo.isAccessibilityEnabled(context)) }
+    var accessibilityConnected by remember { mutableStateOf(AssistantRepo.isAccessibilityConnected()) }
     var overlayGranted by remember { mutableStateOf(AssistantRepo.hasOverlayPermission(context)) }
     var assistantRunning by remember { mutableStateOf(AssistantRepo.isOverlayRunning()) }
     var pendingStartAfterPermission by remember { mutableStateOf(false) }
+    var awaitingAccessibilityReturn by remember { mutableStateOf(false) }
 
     var ringActions by remember { mutableStateOf(AssistantRepo.getRingActions(context)) }
     var assistantSettings by remember { mutableStateOf(AssistantRepo.getSettings(context)) }
@@ -317,44 +340,83 @@ fun TouchAssistantApp(
     var showCustomizeSheet by remember { mutableStateOf(false) }
     var showAssistantSheet by remember { mutableStateOf(false) }
     var showDisclosureDialog by remember { mutableStateOf(false) }
+    var showAccessibilityHelpDialog by remember { mutableStateOf(false) }
+    var lastCrashSummary by remember { mutableStateOf<String?>(null) }
     var appResumed by remember { mutableStateOf(true) }
 
     var toastText by remember { mutableStateOf<String?>(null) }
     var lastToastText by remember { mutableStateOf("") }
     var toastSuccess by remember { mutableStateOf(false) }
+    var toastError by remember { mutableStateOf(false) }
 
-    fun showToast(message: String, isSuccess: Boolean = false) {
+    fun showToast(message: String, isSuccess: Boolean = false, isError: Boolean = false) {
         lastToastText = message
         toastText = message
         toastSuccess = isSuccess
+        toastError = isError
+    }
+
+    LaunchedEffect(Unit) {
+        val crashNote = CrashRecovery.consumeLastCrash(context)
+        if (crashNote != null) {
+            showToast(
+                "Nimo recovered from an issue. Use Settings → Restart & reset if needed.",
+                isError = true
+            )
+        }
     }
 
     LaunchedEffect(toastText) {
         if (toastText != null) {
-            delay(2200)
+            delay(if (toastError) 3600L else 2200L)
             toastText = null
         }
     }
 
     fun refreshStatus() {
         val acc = AssistantRepo.isAccessibilityEnabled(context)
+        val accConn = AssistantRepo.isAccessibilityConnected()
         val ov = AssistantRepo.hasOverlayPermission(context)
         var running = AssistantRepo.isOverlayRunning()
         var autoStarted = false
+
+        if (awaitingAccessibilityReturn) {
+            awaitingAccessibilityReturn = false
+            if (!acc) {
+                showToast(
+                    "Accessibility wasn’t enabled. Allow Restricted settings in App Info if greyed out.",
+                    isError = true
+                )
+            }
+        }
 
         if (pendingStartAfterPermission) {
             if (acc && ov && !running) {
                 pendingStartAfterPermission = false
                 running = AssistantRepo.startOverlay(context)
                 autoStarted = running
+                if (!running) {
+                    showToast(
+                        "Couldn’t start Nimo on this phone. Try Restart & reset in Settings.",
+                        isError = true
+                    )
+                }
             } else if (!acc && !ov) {
                 pendingStartAfterPermission = false
             }
         }
         accessibilityEnabled = acc
+        accessibilityConnected = accConn
         overlayGranted = ov
         assistantRunning = running && acc && ov
-        if (autoStarted) showToast("Floating assistant is running.", isSuccess = true)
+        if (autoStarted) {
+            showToast("Floating assistant is running.", isSuccess = true)
+        } else if (acc && !accConn && !awaitingAccessibilityReturn) {
+            showToast(
+                "Accessibility stopped by Android. Toggle Nimo off & on in Settings.",
+                isError = true
+            )
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -569,8 +631,12 @@ fun TouchAssistantApp(
                     badgeBg = Color(0xFFF3ECD2),
                     badgeFg = Color(0xFF3D3418),
                     title = "Accessibility access",
-                    subtitle = "Screenshot, lock, Home, Back & system actions",
-                    granted = accessibilityEnabled,
+                    subtitle = if (accessibilityEnabled && !accessibilityConnected)
+                        "Service disconnected by Android — tap to toggle off & back on"
+                    else
+                        "Screenshot, lock, Home, Back & system actions",
+                    granted = accessibilityEnabled && accessibilityConnected,
+                    warning = accessibilityEnabled && !accessibilityConnected,
                     isFirst = true,
                     isLast = false,
                     onClick = { showDisclosureDialog = true }
@@ -612,62 +678,10 @@ fun TouchAssistantApp(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                ) {
-                    if (palette.isDark) {
-                        val cs = MaterialTheme.colorScheme
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(cs.surfaceContainerHighest, cs.surfaceContainerLowest)
-                                )
-                            )
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val minDim = size.minDimension
-                            val innerR = minDim * 0.165f
-                            val outerR = minDim * 0.295f
-                            // Inner concentric ring
-                            drawCircle(
-                                color = cs.primary.copy(alpha = 0.48f),
-                                radius = innerR,
-                                center = Offset(cx, cy),
-                                style = Stroke(width = minDim * 0.055f)
-                            )
-                            // Soft glow behind outer open arc
-                            drawArc(
-                                color = cs.primary.copy(alpha = 0.28f),
-                                startAngle = 90f,
-                                sweepAngle = 292f,
-                                useCenter = false,
-                                topLeft = Offset(cx - outerR, cy - outerR),
-                                size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
-                                style = Stroke(width = minDim * 0.12f, cap = StrokeCap.Round)
-                            )
-                            // Crisp outer open arc
-                            drawArc(
-                                color = cs.primary,
-                                startAngle = 90f,
-                                sweepAngle = 292f,
-                                useCenter = false,
-                                topLeft = Offset(cx - outerR, cy - outerR),
-                                size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
-                                style = Stroke(width = minDim * 0.068f, cap = StrokeCap.Round)
-                            )
-                        }
-                    } else {
-                        Image(
-                            painter = painterResource(palette.logoRes),
-                            contentDescription = "Nimo logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
+                MorphingTopBarLogo(
+                    palette = palette,
+                    active = appResumed && !showCustomizeSheet && !showAssistantSheet && !showDisclosureDialog
+                )
 
                 val settingsInteraction = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
@@ -690,12 +704,14 @@ fun TouchAssistantApp(
             }
         }
 
-        // M3 Expressive Floating Pill Toast — "placing a plate from under the table onto the top"
+        // M3 Expressive Floating Pill Toast (Success / Info / Error states)
         PlateLiftToast(
             visible = toastText != null,
             text = lastToastText,
             isSuccess = toastSuccess,
-            containerColor = palette.toastBg,
+            isError = toastError,
+            containerColor = if (toastError) MaterialTheme.colorScheme.errorContainer else palette.toastBg,
+            contentColor = if (toastError) MaterialTheme.colorScheme.onErrorContainer else palette.toastContent,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = navBarBottom + 18.dp, start = 16.dp, end = 16.dp)
@@ -713,10 +729,7 @@ fun TouchAssistantApp(
                 ringActions = updated
                 showCustomizeSheet = false
                 showToast("Assistant shortcuts updated (${updated.size} actions).", isSuccess = true)
-            },
-            onOpenAccessibility = { AssistantRepo.openAccessibilitySettings(context) },
-            onOpenOverlay = { AssistantRepo.openOverlaySettings(context) },
-            onOpenSystemSettings = { target -> AssistantRepo.openSystemSettings(context, target) }
+            }
         )
     }
 
@@ -740,6 +753,20 @@ fun TouchAssistantApp(
                 onThemeModeChanged(updated.themeMode)
                 showAssistantSheet = false
                 showToast("Assistant settings saved.", isSuccess = true)
+            },
+            onRepairAssistant = {
+                val repaired = AssistantRepo.repairOverlay(context)
+                refreshStatus()
+                showAssistantSheet = false
+                showToast(
+                    if (repaired) "Assistant restarted and position reset."
+                    else "Enable Display over other apps first.",
+                    isSuccess = repaired
+                )
+            },
+            onOpenRestrictedHelp = {
+                showAssistantSheet = false
+                showAccessibilityHelpDialog = true
             }
         )
     }
@@ -753,8 +780,45 @@ fun TouchAssistantApp(
             },
             onAgree = {
                 showDisclosureDialog = false
-                AssistantRepo.openAccessibilitySettings(context)
+                awaitingAccessibilityReturn = true
+                if (!AssistantRepo.openAccessibilitySettings(context)) {
+                    awaitingAccessibilityReturn = false
+                    showToast("Couldn’t open Accessibility Settings on this phone.", isError = true)
+                }
             }
+        )
+    }
+
+    // Sad-path #1: Accessibility Restricted Settings / Troubleshooter Dialog
+    if (showAccessibilityHelpDialog) {
+        AccessibilityTroubleDialog(
+            onOpenAppInfo = {
+                showAccessibilityHelpDialog = false
+                if (!AssistantRepo.openAppInfo(context)) {
+                    showToast("Open System Settings → Apps → Nimo manually.")
+                }
+            },
+            onTryAccessibilityAgain = {
+                showAccessibilityHelpDialog = false
+                AssistantRepo.openAccessibilitySettings(context)
+            },
+            onDismiss = { showAccessibilityHelpDialog = false }
+        )
+    }
+
+    // Sad-path #2: Crash Recovery Dialog after an unexpected OEM/device bug
+    val crashNote = lastCrashSummary
+    if (crashNote != null) {
+        CrashRecoveryDialog(
+            crashSummary = crashNote,
+            onReport = {
+                val uri = Uri.parse(
+                    "mailto:support@nimoapp.dev?subject=${Uri.encode("Nimo — Crash Report")}&body=${Uri.encode("Crash diagnostic:\n$crashNote\n\nWhat I was doing:\n")}"
+                )
+                try { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) } catch (_: Exception) {}
+                lastCrashSummary = null
+            },
+            onDismiss = { lastCrashSummary = null }
         )
     }
 }
@@ -802,12 +866,150 @@ private fun VibrantBackdrop() {
     )
 }
 
+private class M3MorphShape(
+    private val morph: Morph,
+    private val progress: Float
+) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val androidPath = android.graphics.Path()
+        morph.toPath(progress.coerceIn(0f, 1f), androidPath)
+        val composePath = androidPath.asComposePath()
+        val matrix = Matrix().apply {
+            scale(size.width, size.height)
+        }
+        composePath.transform(matrix)
+        return Outline.Generic(composePath)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MorphingTopBarLogo(
+    palette: TouchUiPalette,
+    active: Boolean
+) {
+    val haptics = LocalHapticFeedback.current
+    val shapes = remember {
+        listOf(
+            MaterialShapes.Circle,
+            MaterialShapes.Cookie9Sided,
+            MaterialShapes.Clover4Leaf,
+            MaterialShapes.SoftBurst,
+            MaterialShapes.Sunny,
+            MaterialShapes.Square
+        )
+    }
+    var fromIdx by remember { mutableStateOf(0) }
+    var toIdx by remember { mutableStateOf(1) }
+    var tapNonce by remember { mutableStateOf(0) }
+    val morphProgress = remember { Animatable(0f) }
+
+    val currentMorph = remember(fromIdx, toIdx) {
+        Morph(shapes[fromIdx], shapes[toIdx])
+    }
+
+    // Fast M3 Expressive spring morph with visible overshoot pop
+    LaunchedEffect(active, tapNonce) {
+        if (!active) return@LaunchedEffect
+        while (true) {
+            if (tapNonce == 0) delay(1100L)
+            val next = (toIdx + 1) % shapes.size
+            morphProgress.snapTo(0f)
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.48f, stiffness = 920f)
+            )
+            fromIdx = toIdx
+            toIdx = next
+            morphProgress.snapTo(0f)
+            delay(1100L)
+        }
+    }
+
+    val rawP = morphProgress.value
+    val morphShape = M3MorphShape(currentMorph, rawP.coerceIn(0f, 1f))
+
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .graphicsLayer {
+                // Expressive spring overshoot pop when morphProgress overshoots > 1f
+                val overshoot = (rawP - 1f).coerceIn(-0.12f, 0.25f)
+                val s = 1f + overshoot * 0.35f
+                scaleX = s
+                scaleY = s
+                shape = morphShape
+                clip = true
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                tapNonce++
+            }
+    ) {
+        if (palette.isDark) {
+            val cs = MaterialTheme.colorScheme
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(cs.surfaceContainerHighest, cs.surfaceContainerLowest)
+                    )
+                )
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val minDim = size.minDimension
+                val innerR = minDim * 0.165f
+                val outerR = minDim * 0.295f
+                drawCircle(
+                    color = cs.primary.copy(alpha = 0.48f),
+                    radius = innerR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = minDim * 0.055f)
+                )
+                drawArc(
+                    color = cs.primary.copy(alpha = 0.28f),
+                    startAngle = 90f,
+                    sweepAngle = 292f,
+                    useCenter = false,
+                    topLeft = Offset(cx - outerR, cy - outerR),
+                    size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = minDim * 0.12f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = cs.primary,
+                    startAngle = 90f,
+                    sweepAngle = 292f,
+                    useCenter = false,
+                    topLeft = Offset(cx - outerR, cy - outerR),
+                    size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = minDim * 0.068f, cap = StrokeCap.Round)
+                )
+            }
+        } else {
+            Image(
+                painter = painterResource(palette.logoRes),
+                contentDescription = "Nimo logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
 @Composable
 private fun PlateLiftToast(
     visible: Boolean,
     text: String,
     isSuccess: Boolean,
+    isError: Boolean = false,
     containerColor: Color,
+    contentColor: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
     // Fluid M3 Expressive morph (rounded square -> full pill) + scaled-out (1.18x) -> scaled-in (1.0x)
@@ -843,7 +1045,7 @@ private fun PlateLiftToast(
 
     val density = LocalDensity.current
     val slideOffsetPx = with(density) { 36.dp.toPx() }
-    val borderColor = Color.White.copy(alpha = 0.14f)
+    val borderColor = contentColor.copy(alpha = 0.14f)
 
     Box(
         modifier = modifier
@@ -885,13 +1087,19 @@ private fun PlateLiftToast(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(Scallop8Shape)
-                    .background(if (isSuccess) Color(0xFFD5EDE2) else Color(0xFFD2EAF8)),
+                    .background(
+                        when {
+                            isError -> Color(0xFFFFB4AB)
+                            isSuccess -> Color(0xFFD5EDE2)
+                            else -> Color(0xFFD2EAF8)
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                if (isSuccess) {
-                    Text("✓", style = AppText.symbol(13f, Color(0xFF173B2E)))
-                } else {
-                    Icon(
+                when {
+                    isError -> Text("!", style = AppText.symbol(14f, Color(0xFF690005)))
+                    isSuccess -> Text("✓", style = AppText.symbol(13f, Color(0xFF173B2E)))
+                    else -> Icon(
                         Icons.Rounded.Info,
                         contentDescription = null,
                         tint = Color(0xFF12364C),
@@ -902,7 +1110,7 @@ private fun PlateLiftToast(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = text,
-                style = AppText.footnote(Color.White, emphasized = true)
+                style = AppText.footnote(contentColor, emphasized = true)
             )
         }
     }
@@ -1060,6 +1268,7 @@ private fun PermissionRow(
     title: String,
     subtitle: String,
     granted: Boolean,
+    warning: Boolean = false,
     isFirst: Boolean,
     isLast: Boolean,
     onClick: () -> Unit
@@ -1114,16 +1323,23 @@ private fun PermissionRow(
         }
         Spacer(Modifier.width(8.dp))
         AnimatedContent(
-            targetState = granted,
+            targetState = if (warning) "!" else if (granted) "✓" else "›",
             transitionSpec = {
                 (scaleIn(ExpressiveFluidSpring, initialScale = 0.5f) + fadeIn(effectsFloat))
                     .togetherWith(scaleOut(ExpressiveFluidSpring, targetScale = 0.5f) + fadeOut(effectsFloat))
             },
             label = "permCheck"
-        ) { isGranted ->
+        ) { sym ->
             Text(
-                text = if (isGranted) "✓" else "›",
-                style = AppText.symbol(17f, if (isGranted) Color(0xFFD5EDE2) else Color.White.copy(alpha = 0.85f))
+                text = sym,
+                style = AppText.symbol(
+                    17f,
+                    when (sym) {
+                        "✓" -> Color(0xFFD5EDE2)
+                        "!" -> Color(0xFFFFD60A)
+                        else -> Color.White.copy(alpha = 0.85f)
+                    }
+                )
             )
         }
     }
@@ -1135,20 +1351,31 @@ private fun CustomizeShortcutsSheet(
     initialSelection: List<String>,
     cornerRadius: Dp,
     onDismiss: () -> Unit,
-    onSave: (List<String>) -> Unit,
-    onOpenAccessibility: () -> Unit,
-    onOpenOverlay: () -> Unit,
-    onOpenSystemSettings: (String) -> Unit
+    onSave: (List<String>) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val draft = remember { mutableStateListOf<String>().apply { addAll(initialSelection) } }
-    val listState = rememberLazyListState()
-    val blurProgress by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 90f).coerceIn(0f, 1f)
+    val context = LocalContext.current
+    val allowedIds = remember { allShortcuts.map { it.id }.toSet() }
+    val draft = remember {
+        mutableStateListOf<String>().apply {
+            val cleaned = initialSelection.filter { it in allowedIds || it.startsWith("app:") }
+            addAll(if (cleaned.isNotEmpty()) cleaned else AssistantRepo.defaultRingActions)
         }
     }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var sheetToastText by remember { mutableStateOf<String?>(null) }
+    var lastSheetToastText by remember { mutableStateOf("") }
+    LaunchedEffect(sheetToastText) {
+        if (sheetToastText != null) {
+            delay(2200)
+            sheetToastText = null
+        }
+    }
+    fun showSheetToast(msg: String) {
+        lastSheetToastText = msg
+        sheetToastText = msg
+    }
+    val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
     val palette = LocalTouchPalette.current
 
@@ -1169,7 +1396,23 @@ private fun CustomizeShortcutsSheet(
                 .height(640.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
-                val activeItems = draft.mapNotNull { id -> allShortcuts.firstOrNull { it.id == id } }
+                val activeItems = draft.mapNotNull { id ->
+                    if (id.startsWith("app:")) {
+                        val pkg = id.removePrefix("app:")
+                        ShortcutDef(
+                            id = id,
+                            label = AssistantRepo.getAppLabel(context, pkg),
+                            subtitle = "Custom app",
+                            icon = Icons.Rounded.Apps,
+                            alloSymbol = null,
+                            tonedBg = Color(0xFFD4E6FA),
+                            tonedFg = Color(0xFF153359),
+                            brightColor = Color(0xFF60A5FA)
+                        )
+                    } else {
+                        allShortcuts.firstOrNull { it.id == id }
+                    }
+                }
                 val inactiveItems = allShortcuts.filter { fn -> fn.id !in draft }
 
                 val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -1180,6 +1423,28 @@ private fun CustomizeShortcutsSheet(
                     contentPadding = PaddingValues(top = 118.dp, start = 20.dp, end = 20.dp, bottom = 28.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    item(key = "hdr_arrange") {
+                        Text(
+                            text = "ARRANGE MENU",
+                            style = AppText.sectionHeader(),
+                            modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 8.dp)
+                        )
+                    }
+                    item(key = "card_arrange_hub") {
+                        RadialHubArrangeCard(
+                            activeItems = activeItems,
+                            onSwap = { fromIdx, toIdx ->
+                                if (fromIdx in draft.indices && toIdx in draft.indices && fromIdx != toIdx) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val tmp = draft[fromIdx]
+                                    draft[fromIdx] = draft[toIdx]
+                                    draft[toIdx] = tmp
+                                }
+                            }
+                        )
+                        Spacer(Modifier.height(18.dp))
+                    }
+
                     item(key = "hdr_active") {
                         Row(
                             modifier = Modifier
@@ -1257,6 +1522,7 @@ private fun CustomizeShortcutsSheet(
                                             draft.add(fn.id)
                                         } else {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showSheetToast("All 6 slots are full. Remove one to add another.")
                                         }
                                     }
                                 )
@@ -1264,26 +1530,22 @@ private fun CustomizeShortcutsSheet(
                         }
                     }
 
-                    item {
+                    item(key = "hdr_custom_apps") {
                         Text(
-                            text = "ACCESSIBILITY SETTINGS",
+                            text = "CUSTOM APPS",
                             style = AppText.sectionHeader(),
                             modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
                         )
                     }
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            SheetSystemSettingRow(Icons.Rounded.AccessibilityNew, Color(0xFFFFD60A), "Android Accessibility", "Services, timing, and interaction controls", true, false, onOpenAccessibility)
-                            SheetSystemSettingRow(Icons.Rounded.ClosedCaption, Color(0xFFC084FC), "Captions & audio", "Live captions and subtitle preferences", false, false) { onOpenSystemSettings("captions") }
-                            SheetSystemSettingRow(Icons.Rounded.TextFields, Color(0xFF38BDF8), "Display & text size", "Font scaling, brightness, and screen options", false, false) { onOpenSystemSettings("display") }
-                            SheetSystemSettingRow(Icons.Rounded.VolumeUp, Color(0xFFFF4D9E), "Sound & vibration", "Haptics, ring, and media audio levels", false, false) { onOpenSystemSettings("sound") }
-                            SheetSystemSettingRow(Icons.Rounded.PictureInPictureAlt, Color(0xFF34D399), "Display over other apps", "Floating overlay permission for Nimo", false, true, onOpenOverlay)
-                        }
-                        Text(
-                            text = "Opens Android system settings for accessibility, captions, display, and audio controls.",
-                            style = AppText.footnote(Color.White.copy(alpha = 0.56f)),
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
-                        )
+                    item(key = "row_assign_app") {
+                        SheetSystemSettingRow(
+                            icon = Icons.Rounded.Apps,
+                            iconTint = Color(0xFF60A5FA),
+                            title = "Assign custom app",
+                            subtitle = "Launch any installed app from Nimo",
+                            isFirst = true,
+                            isLast = true
+                        ) { showAppPicker = true }
                     }
                 }
 
@@ -1299,8 +1561,485 @@ private fun CustomizeShortcutsSheet(
                     onCancel = onDismiss,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
+
+                PlateLiftToast(
+                    visible = sheetToastText != null,
+                    text = lastSheetToastText,
+                    isSuccess = false,
+                    containerColor = palette.toastBg,
+                    contentColor = palette.toastContent,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp, start = 16.dp, end = 16.dp)
+                )
             }
         }
+    }
+
+    if (showAppPicker) {
+        CustomAppPickerDialog(
+            selectedIds = draft,
+            onToggleApp = { pkg ->
+                val key = "app:$pkg"
+                if (key in draft) {
+                    if (draft.size > 1) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        draft.remove(key)
+                    }
+                    true
+                } else if (draft.size < 6) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    draft.add(key)
+                    true
+                } else {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    false
+                }
+            },
+            onDismiss = { showAppPicker = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CustomAppPickerDialog(
+    selectedIds: List<String>,
+    onToggleApp: (String) -> Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalTouchPalette.current
+    val appListState = rememberLazyListState()
+    var apps by remember { mutableStateOf<List<InstalledApp>?>(null) }
+    var pickerToastText by remember { mutableStateOf<String?>(null) }
+    var lastPickerToastText by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) { AssistantRepo.getInstalledApps(context) }
+    }
+    LaunchedEffect(pickerToastText) {
+        if (pickerToastText != null) {
+            delay(2200)
+            pickerToastText = null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = palette.dialogBg,
+            shape = RoundedCornerShape(30.dp),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(620.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                val list = apps
+                if (list == null) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Loading apps…", style = AppText.footnote(Color.White.copy(alpha = 0.7f)))
+                    }
+                } else {
+                    LazyColumn(
+                        state = appListState,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        contentPadding = PaddingValues(top = 80.dp, bottom = 86.dp, start = 16.dp, end = 16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(list.size, key = { list[it].packageName }) { idx ->
+                            val app = list[idx]
+                            val isSelected = "app:${app.packageName}" in selectedIds
+                            val isFirst = idx == 0
+                            val isLast = idx == list.lastIndex
+                            val interaction = remember { MutableInteractionSource() }
+                            var pressed by remember { mutableStateOf(false) }
+                            val pressProgress = animateFloatAsState(
+                                targetValue = if (pressed) 1f else 0f,
+                                animationSpec = ExpressiveFluidSpring,
+                                label = "appPickPress"
+                            )
+                            val bmp = remember(app.packageName) {
+                                try { app.icon?.toBitmap(72, 72)?.asImageBitmap() } catch (_: Exception) { null }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .instantPress(interaction) { pressed = it }
+                                    .expressiveRowSurface(
+                                        pressProgress = pressProgress,
+                                        restTopRadius = if (isFirst) 20.dp else 6.dp,
+                                        restBottomRadius = if (isLast) 20.dp else 6.dp,
+                                        restColor = if (isSelected) palette.sheetRowSelected else palette.sheetRowRest,
+                                        pressedColor = palette.sheetRowPressed
+                                    )
+                                    .clickable(interactionSource = interaction, indication = null) {
+                                        val ok = onToggleApp(app.packageName)
+                                        if (!ok) {
+                                            lastPickerToastText = "All 6 slots are full. Remove one to add another."
+                                            pickerToastText = lastPickerToastText
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = app.label,
+                                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.Apps,
+                                        contentDescription = null,
+                                        tint = Color(0xFF60A5FA),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = app.label,
+                                    style = AppText.listRow(Color.White),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (isSelected) "✓" else "+",
+                                    style = AppText.symbol(17f, if (isSelected) Color(0xFFD5EDE2) else Color.White.copy(alpha = 0.55f))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Pinned Top App Bar with Progressive Blur, compact header & matching close button
+                ProgressiveBlurHeader(
+                    progressProvider = {
+                        if (appListState.firstVisibleItemIndex > 0) 1f
+                        else (appListState.firstVisibleItemScrollOffset / 60f).coerceIn(0.35f, 1f)
+                    },
+                    tintColor = palette.dialogBg,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                ) {
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CUSTOM APPS",
+                                style = AppText.sheetLargeTitle(Color.White).copy(
+                                    fontSize = androidx.compose.ui.unit.TextUnit(22f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                    lineHeight = androidx.compose.ui.unit.TextUnit(25f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                text = "${selectedIds.size}/6 active slots used",
+                                style = AppText.footnote(Color.White.copy(alpha = 0.62f), tabular = true),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        FilledTonalIconButton(
+                            onClick = onDismiss,
+                            interactionSource = closeInteraction,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = if (palette.isDark) palette.secondaryBtnBg else Color.White.copy(alpha = 0.14f),
+                                contentColor = palette.secondaryBtnContent
+                            ),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .instantPress(closeInteraction)
+                        ) {
+                            Text("✕", style = AppText.symbol(16f, palette.secondaryBtnContent))
+                        }
+                    }
+                }
+
+                // Pinned Bottom Done Button with Progressive Blur Scrim
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.32f to palette.dialogBg.copy(alpha = 0.82f),
+                                    1f to palette.dialogBg
+                                )
+                            )
+                        }
+                        .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp)
+                ) {
+                    val doneInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = onDismiss,
+                        interactionSource = doneInteraction,
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primaryBtnBg,
+                            contentColor = palette.primaryBtnText
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .instantPress(doneInteraction)
+                    ) {
+                        Text(
+                            "Done",
+                            style = AppText.footnote(palette.primaryBtnText, emphasized = true),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                // Full-slot toast at the bottom (same position as homepage & sheet toast)
+                PlateLiftToast(
+                    visible = pickerToastText != null,
+                    text = lastPickerToastText,
+                    isSuccess = false,
+                    containerColor = palette.toastBg,
+                    contentColor = palette.toastContent,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp, start = 14.dp, end = 14.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadialHubArrangeCard(
+    activeItems: List<ShortcutDef>,
+    onSwap: (Int, Int) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalTouchPalette.current
+    val density = LocalDensity.current
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+
+    val hubSizeDp = 248.dp
+    val ringRadiusDp = 82.dp
+    val btnSizeDp = 56.dp
+    val centerSizeDp = 62.dp
+
+    val hubPx = with(density) { hubSizeDp.toPx() }
+    val ringRadiusPx = with(density) { ringRadiusDp.toPx() }
+    val btnSizePx = with(density) { btnSizeDp.toPx() }
+    val hubHalf = hubPx / 2f
+
+    val count = activeItems.size.coerceAtLeast(1)
+    val stepDeg = 360.0 / count
+    val slotCenters = remember(count, hubHalf, ringRadiusPx) {
+        List(count) { idx ->
+            val rad = Math.toRadians(-120.0 + idx * stepDeg)
+            Offset(
+                x = (hubHalf + ringRadiusPx * cos(rad)).toFloat(),
+                y = (hubHalf + ringRadiusPx * sin(rad)).toFloat()
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(palette.sheetRowRest)
+            .padding(vertical = 18.dp, horizontal = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Live interactive replica of Nimo's circular radial hub (matches sheet color visual)
+        Box(
+            modifier = Modifier
+                .size(hubSizeDp)
+                .clip(CircleShape)
+                .background(palette.sheetBg)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+        ) {
+            // Center pinned Home scallop
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(centerSizeDp)
+                    .clip(Scallop8Shape)
+                    .background(palette.primaryBtnBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Home,
+                    contentDescription = "Home",
+                    tint = palette.primaryBtnText,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            // Outer active shortcut slots positioned at exact FloatingAssistantService angles
+            activeItems.forEachIndexed { idx, fn ->
+                key(fn.id) {
+                    val targetCenter = slotCenters.getOrElse(idx) { Offset(hubHalf, hubHalf) }
+                val isDragging = draggingId == fn.id
+                val isSelected = selectedIdx == idx
+
+                val animX by animateFloatAsState(
+                    targetValue = targetCenter.x - btnSizePx / 2f,
+                    animationSpec = ExpressiveFluidSpring,
+                    label = "hubX_${fn.id}"
+                )
+                val animY by animateFloatAsState(
+                    targetValue = targetCenter.y - btnSizePx / 2f,
+                    animationSpec = ExpressiveFluidSpring,
+                    label = "hubY_${fn.id}"
+                )
+                val animScale by animateFloatAsState(
+                    targetValue = when {
+                        isDragging -> 1.16f
+                        isSelected -> 1.12f
+                        else -> 1f
+                    },
+                    animationSpec = ExpressiveFluidSpring,
+                    label = "hubS_${fn.id}"
+                )
+
+                val appBmp = remember(fn.id) {
+                    if (fn.id.startsWith("app:")) {
+                        try {
+                            AssistantRepo.getAppIcon(context, fn.id.removePrefix("app:"))
+                                ?.toBitmap(72, 72)?.asImageBitmap()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+                }
+
+                Box(
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 10f else if (isSelected) 5f else 1f)
+                        .offset {
+                            val dx = if (isDragging) dragOffset.x else 0f
+                            val dy = if (isDragging) dragOffset.y else 0f
+                            IntOffset((animX + dx).roundToInt(), (animY + dy).roundToInt())
+                        }
+                        .size(btnSizeDp)
+                        .graphicsLayer {
+                            scaleX = animScale
+                            scaleY = animScale
+                        }
+                        .clip(Scallop8Shape)
+                        .background(
+                            if (isSelected || isDragging) palette.accent
+                            else Color(0xFF45505C)
+                        )
+                        .pointerInput(fn.id, activeItems.size) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggingId = fn.id
+                                    dragOffset = Offset.Zero
+                                    selectedIdx = null
+                                },
+                                onDragEnd = {
+                                    val currentIdx = activeItems.indexOfFirst { it.id == fn.id }
+                                    if (currentIdx >= 0) {
+                                        val dropCenter = Offset(
+                                            targetCenter.x + dragOffset.x,
+                                            targetCenter.y + dragOffset.y
+                                        )
+                                        var bestIdx = currentIdx
+                                        var bestDist = Float.MAX_VALUE
+                                        slotCenters.forEachIndexed { sIdx, sc ->
+                                            val d = hypot(dropCenter.x - sc.x, dropCenter.y - sc.y)
+                                            if (d < bestDist) {
+                                                bestDist = d
+                                                bestIdx = sIdx
+                                            }
+                                        }
+                                        if (bestIdx != currentIdx) {
+                                            onSwap(currentIdx, bestIdx)
+                                        }
+                                    }
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                },
+                                onDragCancel = {
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffset += dragAmount
+                                }
+                            )
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            val prev = selectedIdx
+                            if (prev == null) {
+                                selectedIdx = idx
+                            } else if (prev == idx) {
+                                selectedIdx = null
+                            } else {
+                                onSwap(prev, idx)
+                                selectedIdx = null
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val iconTint = if (isSelected || isDragging) palette.onAccent else Color(0xFFE8F0FE)
+                    if (appBmp != null) {
+                        Image(
+                            bitmap = appBmp,
+                            contentDescription = fn.label,
+                            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
+                        )
+                    } else if (fn.alloSymbol != null) {
+                        Text(fn.alloSymbol, style = AppText.symbol(20f, iconTint))
+                    } else if (fn.icon != null) {
+                        Icon(
+                            imageVector = fn.icon,
+                            contentDescription = fn.label,
+                            tint = iconTint,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+                }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = if (selectedIdx != null)
+                "Tap another slot on the ring to swap"
+            else
+                "Drag or tap two icons to rearrange your radial menu",
+            style = AppText.footnote(Color.White.copy(alpha = 0.64f)),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -1485,13 +2224,19 @@ private fun SheetLargeHeader(
                                     containerColor = palette.primaryBtnBg,
                                     contentColor = palette.primaryBtnText
                                 ),
-                                contentPadding = PaddingValues(horizontal = 22.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
+                                    .widthIn(min = 92.dp)
                                     .height(56.dp)
                                     .animateWidth(saveInteraction)
                                     .instantPress(saveInteraction)
                             ) {
-                                Text("Save", style = AppText.headline(palette.primaryBtnText))
+                                Text(
+                                    text = "Save",
+                                    style = AppText.headline(palette.primaryBtnText),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         },
                         menuContent = {}
@@ -1529,7 +2274,9 @@ private fun AssistantSettingsSheet(
     cornerRadius: Dp,
     onLivePreview: (AssistantSettings) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (AssistantSettings) -> Unit
+    onSave: (AssistantSettings) -> Unit,
+    onRepairAssistant: () -> Unit,
+    onOpenRestrictedHelp: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember { mutableStateOf(initialSettings) }
@@ -1692,6 +2439,31 @@ private fun AssistantSettingsSheet(
                         } catch (_: Exception) {
                         }
                     }
+
+                    Text(
+                        text = "TROUBLESHOOTING",
+                        style = AppText.sectionHeader(),
+                        modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                    )
+                    SheetSystemSettingRow(
+                        icon = Icons.Rounded.RestartAlt,
+                        iconTint = Color(0xFF38BDF8),
+                        title = "Restart & reset assistant",
+                        subtitle = "",
+                        isFirst = true,
+                        isLast = false,
+                        onClick = onRepairAssistant
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    SheetSystemSettingRow(
+                        icon = Icons.Rounded.AccessibilityNew,
+                        iconTint = Color(0xFFFBBF24),
+                        title = "Restricted settings help",
+                        subtitle = "",
+                        isFirst = false,
+                        isLast = true,
+                        onClick = onOpenRestrictedHelp
+                    )
 
                     Text(
                         text = "FEEDBACK",
@@ -1952,7 +2724,11 @@ private fun SegmentOptionCard(
             Text(title, style = AppText.listRow(Color.White))
         }
         Spacer(Modifier.height(2.dp))
-        Text(subtitle, style = AppText.footnote(Color.White.copy(alpha = 0.62f)))
+        Text(
+            subtitle,
+            style = AppText.footnote(Color.White.copy(alpha = 0.62f)),
+            modifier = Modifier.padding(start = 32.dp)
+        )
         Spacer(Modifier.height(12.dp))
 
         // Official Material 3 Expressive connected ButtonGroup with native neighbor-pushing!
@@ -1983,6 +2759,7 @@ private fun SegmentOptionCard(
                                 checkedContainerColor = palette.primaryBtnBg,
                                 checkedContentColor = palette.primaryBtnText
                             ),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
@@ -1995,7 +2772,8 @@ private fun SegmentOptionCard(
                                     color = if (isChecked) palette.primaryBtnText else Color.White.copy(alpha = 0.88f),
                                     emphasized = true
                                 ),
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     },
@@ -2049,7 +2827,11 @@ private fun ToggleOptionRow(
                 Text(title, style = AppText.listRow(Color.White))
             }
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = AppText.footnote(Color.White.copy(alpha = 0.62f)))
+            Text(
+                subtitle,
+                style = AppText.footnote(Color.White.copy(alpha = 0.62f)),
+                modifier = Modifier.padding(start = 32.dp)
+            )
         }
         Spacer(Modifier.width(8.dp))
         Switch(
@@ -2062,6 +2844,220 @@ private fun ToggleOptionRow(
                 uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
             )
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AccessibilityTroubleDialog(
+    onOpenAppInfo: () -> Unit,
+    onTryAccessibilityAgain: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalTouchPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = palette.dialogBg,
+            shape = RoundedCornerShape(28.dp),
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(Scallop8Shape)
+                        .background(Color(0xFFF5EDD4)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.AccessibilityNew,
+                        contentDescription = null,
+                        tint = Color(0xFF3F3412),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Trouble enabling Accessibility?",
+                    style = AppText.headline(Color.White),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "If Android shows “Restricted setting” or greys out Nimo:\n\n1. Tap Open App Info below\n2. Tap ⋮ (top-right) → Allow restricted settings\n3. Return to Accessibility Settings and enable Nimo",
+                    style = AppText.footnote(Color.White.copy(alpha = 0.80f)),
+                    textAlign = TextAlign.Start
+                )
+                Spacer(Modifier.height(20.dp))
+                val appInfoInteraction = remember { MutableInteractionSource() }
+                val retryInteraction = remember { MutableInteractionSource() }
+                ButtonGroup(
+                    overflowIndicator = {},
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    expandedRatio = ButtonGroupDefaults.ExpandedRatio,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    customItem(
+                        buttonGroupContent = {
+                            Button(
+                                onClick = onTryAccessibilityAgain,
+                                interactionSource = retryInteraction,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .animateWidth(retryInteraction)
+                                    .instantPress(retryInteraction)
+                            ) {
+                                Text("Try again", style = AppText.footnote(Color.White, emphasized = true), maxLines = 1, softWrap = false)
+                            }
+                        },
+                        menuContent = {}
+                    )
+                    customItem(
+                        buttonGroupContent = {
+                            Button(
+                                onClick = onOpenAppInfo,
+                                interactionSource = appInfoInteraction,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accent,
+                                    contentColor = palette.onAccent
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .animateWidth(appInfoInteraction)
+                                    .instantPress(appInfoInteraction)
+                            ) {
+                                Text("Open App Info", style = AppText.footnote(palette.onAccent, emphasized = true), maxLines = 1, softWrap = false)
+                            }
+                        },
+                        menuContent = {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CrashRecoveryDialog(
+    crashSummary: String,
+    onReport: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalTouchPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = palette.dialogBg,
+            shape = RoundedCornerShape(28.dp),
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(Scallop8Shape)
+                        .background(Color(0xFFF0D9E8)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.BugReport,
+                        contentDescription = null,
+                        tint = Color(0xFF462238),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Nimo recovered from an issue",
+                    style = AppText.headline(Color.White),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "An unexpected device error occurred during your last session. You can continue normally or send us the diagnostic note so we can fix it for your phone.",
+                    style = AppText.footnote(Color.White.copy(alpha = 0.78f)),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = crashSummary,
+                    style = AppText.caption1(Color.White.copy(alpha = 0.56f)),
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(20.dp))
+                val dismissInteraction = remember { MutableInteractionSource() }
+                val reportInteraction = remember { MutableInteractionSource() }
+                ButtonGroup(
+                    overflowIndicator = {},
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    expandedRatio = ButtonGroupDefaults.ExpandedRatio,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    customItem(
+                        buttonGroupContent = {
+                            Button(
+                                onClick = onDismiss,
+                                interactionSource = dismissInteraction,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .animateWidth(dismissInteraction)
+                                    .instantPress(dismissInteraction)
+                            ) {
+                                Text("Dismiss", style = AppText.footnote(Color.White, emphasized = true), maxLines = 1, softWrap = false)
+                            }
+                        },
+                        menuContent = {}
+                    )
+                    customItem(
+                        buttonGroupContent = {
+                            Button(
+                                onClick = onReport,
+                                interactionSource = reportInteraction,
+                                shapes = ButtonDefaults.shapes(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accent,
+                                    contentColor = palette.onAccent
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp)
+                                    .animateWidth(reportInteraction)
+                                    .instantPress(reportInteraction)
+                            ) {
+                                Text("Report issue", style = AppText.footnote(palette.onAccent, emphasized = true), maxLines = 1, softWrap = false)
+                            }
+                        },
+                        menuContent = {}
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2150,13 +3146,19 @@ private fun AccessibilityDisclosureDialog(
                                     containerColor = Color.White.copy(alpha = 0.12f),
                                     contentColor = Color.White
                                 ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(56.dp)
                                     .animateWidth(noInteraction)
                                     .instantPress(noInteraction)
                             ) {
-                                Text("Not now", style = AppText.footnote(Color.White, emphasized = true))
+                                Text(
+                                    "Not now",
+                                    style = AppText.footnote(Color.White, emphasized = true),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         },
                         menuContent = {}
@@ -2171,6 +3173,7 @@ private fun AccessibilityDisclosureDialog(
                                     containerColor = palette.accent,
                                     contentColor = palette.onAccent
                                 ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(56.dp)
@@ -2179,7 +3182,9 @@ private fun AccessibilityDisclosureDialog(
                             ) {
                                 Text(
                                     "Agree",
-                                    style = AppText.footnote(palette.onAccent, emphasized = true)
+                                    style = AppText.footnote(palette.onAccent, emphasized = true),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         },

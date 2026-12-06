@@ -976,7 +976,7 @@ const List<_AssistantFunctionDef> _allConfigurableFunctions = [
   _AssistantFunctionDef(
     id: 'screen_off',
     label: 'Screen blackout',
-    subtitle: 'Tap to black out OLED, long press to wake',
+    subtitle: 'Tap to black out OLED, hold 3s to remove',
     icon: Symbols.dark_mode_rounded,
     bg: Color(0xFFD6E4FA),
     fg: Color(0xFF132D54),

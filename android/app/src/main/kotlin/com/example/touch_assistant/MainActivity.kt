@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
@@ -30,6 +31,7 @@ import com.example.touch_assistant.ui.TouchAssistantExpressiveTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashRecovery.install(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -66,9 +68,46 @@ data class AssistantSettings(
     val autoDim: Boolean = false
 )
 
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable?
+)
+
 object AssistantRepo {
     private const val PREFS_NAME = "touch_assistant_prefs"
-    val defaultRingActions = listOf("torch", "screenshot", "lock", "power", "notifications", "back")
+    val defaultRingActions = listOf("lock", "back", "recents", "screenshot", "torch", "power")
+
+    fun getInstalledApps(context: Context): List<InstalledApp> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val activities = pm.queryIntentActivities(intent, 0)
+        val seen = HashSet<String>()
+        val result = ArrayList<InstalledApp>()
+        for (ri in activities) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg == context.packageName || !seen.add(pkg)) continue
+            val label = try { ri.loadLabel(pm)?.toString() ?: pkg } catch (_: Exception) { pkg }
+            val icon = try { ri.loadIcon(pm) } catch (_: Exception) { null }
+            result.add(InstalledApp(pkg, label, icon))
+        }
+        result.sortBy { it.label.lowercase() }
+        return result
+    }
+
+    fun getAppLabel(context: Context, packageName: String): String = try {
+        val pm = context.packageManager
+        val ai = pm.getApplicationInfo(packageName, 0)
+        pm.getApplicationLabel(ai).toString()
+    } catch (_: Exception) {
+        packageName
+    }
+
+    fun getAppIcon(context: Context, packageName: String): Drawable? = try {
+        context.packageManager.getApplicationIcon(packageName)
+    } catch (_: Exception) {
+        null
+    }
 
     fun isAccessibilityEnabled(context: Context): Boolean {
         val expected = ComponentName(context, TouchAccessibilityService::class.java).flattenToString()
@@ -84,20 +123,72 @@ object AssistantRepo {
         return false
     }
 
+    fun isAccessibilityConnected(): Boolean = TouchAccessibilityService.isConnected()
+
     fun hasOverlayPermission(context: Context): Boolean = Settings.canDrawOverlays(context)
 
     fun isOverlayRunning(): Boolean = FloatingAssistantService.isRunning
 
-    fun openAccessibilitySettings(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    fun openAccessibilitySettings(context: Context): Boolean {
+        val componentName = ComponentName(context, TouchAccessibilityService::class.java).flattenToString()
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            putExtra(":settings:fragment_args_key", componentName)
+            putExtra(
+                ":settings:show_fragment_args",
+                Bundle().apply { putString(":settings:fragment_args_key", componentName) }
+            )
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
-    fun openOverlaySettings(context: Context) {
+    fun openAppInfo(context: Context): Boolean {
+        return try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openOverlaySettings(context: Context): Boolean {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}")
         )
-        context.startActivity(intent)
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            openAppInfo(context)
+        }
+    }
+
+    fun repairOverlay(context: Context): Boolean {
+        stopOverlay(context)
+        if (!Settings.canDrawOverlays(context)) return false
+        return try {
+            val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                action = FloatingAssistantService.ACTION_RESET_POSITION
+            }
+            context.startService(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun openSystemSettings(context: Context, target: String) {
@@ -116,8 +207,12 @@ object AssistantRepo {
 
     fun startOverlay(context: Context): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
-        context.startService(Intent(context, FloatingAssistantService::class.java))
-        return true
+        return try {
+            context.startService(Intent(context, FloatingAssistantService::class.java))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun stopOverlay(context: Context) {
@@ -176,6 +271,38 @@ object AssistantRepo {
 
     fun hasCameraPermission(context: Context): Boolean =
         context.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+}
+
+object CrashRecovery {
+    private const val PREFS_NAME = "touch_assistant_prefs"
+    private const val KEY_LAST_CRASH = "last_crash_summary"
+    @Volatile private var installed = false
+
+    fun install(appContext: Context) {
+        if (installed) return
+        installed = true
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val summary = "${throwable.javaClass.simpleName}: ${throwable.message ?: "Unknown error"} (${Build.MODEL}, Android ${Build.VERSION.RELEASE})"
+                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LAST_CRASH, summary)
+                    .commit()
+            } catch (_: Exception) {
+            }
+            prev?.uncaughtException(thread, throwable)
+        }
+    }
+
+    fun consumeLastCrash(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val msg = prefs.getString(KEY_LAST_CRASH, null)
+        if (msg != null) {
+            prefs.edit().remove(KEY_LAST_CRASH).apply()
+        }
+        return msg
+    }
 }
 
 object TorchController {
