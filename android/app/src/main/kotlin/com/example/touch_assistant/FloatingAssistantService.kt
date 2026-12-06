@@ -300,6 +300,7 @@ class FloatingAssistantService : Service() {
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
+        CrashRecovery.install(applicationContext)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         try {

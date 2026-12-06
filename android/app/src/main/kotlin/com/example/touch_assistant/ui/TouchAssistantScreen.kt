@@ -47,9 +47,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -302,6 +304,13 @@ private data class ShortcutDef(
     val brightColor: Color
 )
 
+/**
+ * Spacing hierarchy used across every sheet:
+ * 3dp between rows of the same group, 8dp between a header/footnote and its content,
+ * 16dp between separate sections.
+ */
+private val SectionGap = 16.dp
+
 private val allShortcuts = listOf(
     ShortcutDef("lock", "Lock", "Put your phone to sleep instantly", Icons.Rounded.Lock, null, Color(0xFFDDD8F8), Color(0xFF2A2256), Color(0xFFC084FC)),
     ShortcutDef("back", "Back", "Navigate back in any app", null, "←", Color(0xFFF2DFD3), Color(0xFF462818), Color(0xFFFF9F0A)),
@@ -363,6 +372,9 @@ fun TouchAssistantApp(
                 "Nimo recovered from an issue. Use Settings → Restart & reset if needed.",
                 isError = true
             )
+        }
+        AssistantRepo.trackAppVersion(context)?.let { (previous, current) ->
+            showToast("Nimo updated from v$previous to v$current.", isSuccess = true)
         }
     }
 
@@ -444,7 +456,9 @@ fun TouchAssistantApp(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .widthIn(max = 560.dp)
+                .align(Alignment.TopCenter)
                 .verticalScroll(scrollState)
                 .padding(top = statusBarTop + 78.dp, bottom = navBarBottom + 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -812,8 +826,22 @@ fun TouchAssistantApp(
         CrashRecoveryDialog(
             crashSummary = crashNote,
             onReport = {
+                val log = CrashRecovery.readCrashLog(context)
+                val body = buildString {
+                    appendLine("Nimo crash diagnostic")
+                    appendLine("App version: v${AssistantRepo.getAppVersion(context)}")
+                    appendLine()
+                    appendLine("Summary: $crashNote")
+                    appendLine()
+                    if (log.isNotBlank()) {
+                        appendLine("Crash log (last entries):")
+                        appendLine(log.takeLast(8000))
+                    }
+                    appendLine()
+                    appendLine("What I was doing:")
+                }
                 val uri = Uri.parse(
-                    "mailto:support@nimoapp.dev?subject=${Uri.encode("Nimo — Crash Report")}&body=${Uri.encode("Crash diagnostic:\n$crashNote\n\nWhat I was doing:\n")}"
+                    "mailto:abinandhan.babu@gmail.com?subject=${Uri.encode("Nimo — Crash Report v${AssistantRepo.getAppVersion(context)}")}&body=${Uri.encode(body)}"
                 )
                 try { context.startActivity(Intent(Intent.ACTION_SENDTO, uri)) } catch (_: Exception) {}
                 lastCrashSummary = null
@@ -1393,7 +1421,8 @@ private fun CustomizeShortcutsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                .height(640.dp)
+                .fillMaxHeight(0.92f)
+                .heightIn(max = 640.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
                 val activeItems = draft.mapNotNull { id ->
@@ -1427,7 +1456,7 @@ private fun CustomizeShortcutsSheet(
                         Text(
                             text = "ARRANGE MENU",
                             style = AppText.sectionHeader(),
-                            modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 8.dp)
+                            modifier = Modifier.padding(start = 14.dp, bottom = 8.dp)
                         )
                     }
                     item(key = "card_arrange_hub") {
@@ -1442,7 +1471,7 @@ private fun CustomizeShortcutsSheet(
                                 }
                             }
                         )
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(SectionGap))
                     }
 
                     item(key = "hdr_active") {
@@ -1450,7 +1479,7 @@ private fun CustomizeShortcutsSheet(
                             modifier = Modifier
                                 .animateItem(fadeInSpec = itemFadeSpec, placementSpec = itemPlacementSpec, fadeOutSpec = itemFadeSpec)
                                 .fillMaxWidth()
-                                .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp),
+                                .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("ACTIVE", style = AppText.sectionHeader())
@@ -1498,7 +1527,7 @@ private fun CustomizeShortcutsSheet(
                                 style = AppText.sectionHeader(),
                                 modifier = Modifier
                                     .animateItem(fadeInSpec = itemFadeSpec, placementSpec = itemPlacementSpec, fadeOutSpec = itemFadeSpec)
-                                    .padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                                    .padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                             )
                         }
                         items(inactiveItems.size, key = { inactiveItems[it].id }) { idx ->
@@ -1534,7 +1563,7 @@ private fun CustomizeShortcutsSheet(
                         Text(
                             text = "CUSTOM APPS",
                             style = AppText.sectionHeader(),
-                            modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                            modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                         )
                     }
                     item(key = "row_assign_app") {
@@ -1636,7 +1665,8 @@ private fun CustomAppPickerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .height(620.dp)
+                .fillMaxHeight(0.9f)
+                .heightIn(max = 620.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val list = apps
@@ -2285,6 +2315,11 @@ private fun AssistantSettingsSheet(
         derivedStateOf { (scrollState.value / 90f).coerceIn(0f, 1f) }
     }
     val palette = LocalTouchPalette.current
+    val sheetContext = LocalContext.current
+    var latestVersion by remember { mutableStateOf(AssistantRepo.getLatestKnownVersion(sheetContext)) }
+    LaunchedEffect(Unit) {
+        latestVersion = withContext(Dispatchers.IO) { AssistantRepo.checkForUpdate(sheetContext) }
+    }
 
     fun updateDraft(next: AssistantSettings) {
         draft = next
@@ -2305,7 +2340,8 @@ private fun AssistantSettingsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                .height(630.dp)
+                .fillMaxHeight(0.92f)
+                .heightIn(max = 630.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
                 Column(
@@ -2379,7 +2415,7 @@ private fun AssistantSettingsSheet(
                     Text(
                         text = "BEHAVIOR",
                         style = AppText.sectionHeader(),
-                        modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                        modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     ToggleOptionRow(
                         icon = Icons.Rounded.Dock,
@@ -2419,8 +2455,9 @@ private fun AssistantSettingsSheet(
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
                     )
 
-                    val sheetContext = LocalContext.current
                     var legalDialogType by remember { mutableStateOf<String?>(null) }
+                    var showCrashLogDialog by remember { mutableStateOf(false) }
+                    var crashLogContent by remember { mutableStateOf("") }
                     val appVersion = remember {
                         try {
                             val pkg = sheetContext.packageManager.getPackageInfo(sheetContext.packageName, 0)
@@ -2443,7 +2480,7 @@ private fun AssistantSettingsSheet(
                     Text(
                         text = "TROUBLESHOOTING",
                         style = AppText.sectionHeader(),
-                        modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                        modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.RestartAlt,
@@ -2456,19 +2493,55 @@ private fun AssistantSettingsSheet(
                     )
                     Spacer(Modifier.height(3.dp))
                     SheetSystemSettingRow(
+                        icon = Icons.Rounded.BugReport,
+                        iconTint = Color(0xFFFF9F0A),
+                        title = "Crash reports",
+                        subtitle = "Stored only on this device",
+                        isFirst = false,
+                        isLast = false
+                    ) {
+                        crashLogContent = CrashRecovery.readCrashLog(sheetContext)
+                        showCrashLogDialog = true
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    SheetSystemSettingRow(
                         icon = Icons.Rounded.AccessibilityNew,
                         iconTint = Color(0xFFFBBF24),
                         title = "Restricted settings help",
                         subtitle = "",
                         isFirst = false,
-                        isLast = true,
+                        isLast = false,
                         onClick = onOpenRestrictedHelp
                     )
+                    Spacer(Modifier.height(3.dp))
+                    val updateAvailable = latestVersion != null &&
+                        AssistantRepo.compareVersions(latestVersion!!, AssistantRepo.getAppVersion(sheetContext)) > 0
+                    SheetSystemSettingRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = Color(0xFF60A5FA),
+                        title = "Check for updates",
+                        subtitle = if (updateAvailable)
+                            "Update available · v$latestVersion"
+                        else
+                            "Last updated on ${AssistantRepo.LAST_UPDATED}",
+                        isFirst = false,
+                        isLast = true
+                    ) {
+                        try {
+                            sheetContext.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/Abinandhan-Babu/Nimo-Assistant/releases")
+                                )
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
 
                     Text(
                         text = "FEEDBACK",
                         style = AppText.sectionHeader(),
-                        modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                        modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.Lightbulb,
@@ -2501,7 +2574,7 @@ private fun AssistantSettingsSheet(
                     Text(
                         text = "LEGAL",
                         style = AppText.sectionHeader(),
-                        modifier = Modifier.padding(start = 14.dp, top = 24.dp, bottom = 8.dp)
+                        modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.Description,
@@ -2521,7 +2594,7 @@ private fun AssistantSettingsSheet(
                         isLast = true
                     ) { legalDialogType = "privacy" }
 
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(SectionGap))
                     Text(
                         text = "Nimo v$appVersion",
                         style = AppText.footnote(Color.White.copy(alpha = 0.45f), tabular = true),
@@ -2549,7 +2622,7 @@ private fun AssistantSettingsSheet(
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         text = if (isPrivacy) {
-                                            "Nimo runs 100% locally on your device. It does not collect, store, or transmit personal data, screen content, or accessibility events. Accessibility access is used strictly to perform system actions when you tap a shortcut."
+                                            "Nimo runs 100% locally on your device. It does not collect, store, or transmit personal data, screen content, or accessibility events. Crash reports are written only to the app's private storage on this device and are deleted when the app is uninstalled. Accessibility access is used strictly to perform system actions when you tap a shortcut."
                                         } else {
                                             "Nimo is provided as-is to offer quick floating shortcuts to standard Android system actions. You can enable, customize, or disable Nimo and its permissions at any time in Android System Settings."
                                         },
@@ -2572,6 +2645,90 @@ private fun AssistantSettingsSheet(
                                             .instantPress(closeInteraction)
                                     ) {
                                         Text("Done", style = AppText.footnote(palette.primaryBtnText, emphasized = true))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (showCrashLogDialog) {
+                        Dialog(onDismissRequest = { showCrashLogDialog = false }) {
+                            Surface(
+                                color = palette.dialogBg,
+                                shape = RoundedCornerShape(28.dp),
+                                tonalElevation = 8.dp
+                            ) {
+                                Column(modifier = Modifier.padding(24.dp)) {
+                                    Text(
+                                        text = "Crash reports",
+                                        style = AppText.headline(Color.White)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Stored privately on this device only. Nothing is uploaded.",
+                                        style = AppText.footnote(Color.White.copy(alpha = 0.68f))
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 300.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        Text(
+                                            text = crashLogContent.ifBlank { "No crash reports stored." },
+                                            style = AppText.caption1(Color.White.copy(alpha = 0.78f))
+                                        )
+                                    }
+                                    Spacer(Modifier.height(18.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                CrashRecovery.clearCrashLog(sheetContext)
+                                                crashLogContent = ""
+                                            },
+                                            shapes = ButtonDefaults.shapes(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color.White.copy(alpha = 0.12f),
+                                                contentColor = Color.White
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Clear", style = AppText.footnote(Color.White, emphasized = true))
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val body = buildString {
+                                                    appendLine("Nimo crash report")
+                                                    appendLine("App version: v${AssistantRepo.getAppVersion(sheetContext)}")
+                                                    appendLine()
+                                                    appendLine(crashLogContent.takeLast(8000).ifBlank { "No crash log stored." })
+                                                }
+                                                val uri = Uri.parse(
+                                                    "mailto:abinandhan.babu@gmail.com?subject=${Uri.encode("Nimo — Crash Report v${AssistantRepo.getAppVersion(sheetContext)}")}&body=${Uri.encode(body)}"
+                                                )
+                                                try { sheetContext.startActivity(Intent(Intent.ACTION_SENDTO, uri)) } catch (_: Exception) {}
+                                            },
+                                            shapes = ButtonDefaults.shapes(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color.White.copy(alpha = 0.12f),
+                                                contentColor = Color.White
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Send", style = AppText.footnote(Color.White, emphasized = true))
+                                        }
+                                        Button(
+                                            onClick = { showCrashLogDialog = false },
+                                            shapes = ButtonDefaults.shapes(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = palette.primaryBtnBg,
+                                                contentColor = palette.primaryBtnText
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Close", style = AppText.footnote(palette.primaryBtnText, emphasized = true))
+                                        }
                                     }
                                 }
                             }

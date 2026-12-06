@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.Log
 import android.view.RoundedCorner
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -27,6 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.example.touch_assistant.ui.TouchAssistantApp
 import com.example.touch_assistant.ui.TouchAssistantExpressiveTheme
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,11 +278,96 @@ object AssistantRepo {
 
     fun hasCameraPermission(context: Context): Boolean =
         context.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    fun getAppVersion(context: Context): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
+    } catch (_: Exception) {
+        "1.0.0"
+    }
+
+    /** Bump this together with versionName for every release. */
+    const val LAST_UPDATED = "December 6, 2026"
+
+    private const val KEY_LATEST_VERSION = "latest_known_version"
+    private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
+    private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    private const val RELEASES_API =
+        "https://api.github.com/repos/Abinandhan-Babu/Nimo-Assistant/releases/latest"
+
+    /** Compares dotted versions like "1.2.0" vs "1.10.0". Returns > 0 when [a] is newer. */
+    fun compareVersions(a: String, b: String): Int {
+        val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val diff = pa.getOrElse(i) { 0 } - pb.getOrElse(i) { 0 }
+            if (diff != 0) return diff
+        }
+        return 0
+    }
+
+    fun getLatestKnownVersion(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LATEST_VERSION, null)
+
+    fun isUpdateAvailable(context: Context): Boolean {
+        val latest = getLatestKnownVersion(context) ?: return false
+        return compareVersions(latest, getAppVersion(context)) > 0
+    }
+
+    /**
+     * Read-only check of the public GitHub release feed. No user or device data is
+     * sent; the answer is cached locally and refreshed at most once every 6 hours.
+     */
+    fun checkForUpdate(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val cached = prefs.getString(KEY_LATEST_VERSION, null)
+        val lastCheck = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (System.currentTimeMillis() - lastCheck < UPDATE_CHECK_INTERVAL_MS) return cached
+        return try {
+            val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 4000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Nimo-Android")
+            }
+            val code = conn.responseCode
+            val body = if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else ""
+            conn.disconnect()
+            val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+            val version = tag?.trim()?.removePrefix("v")?.takeIf { it.isNotBlank() }
+            prefs.edit()
+                .putString(KEY_LATEST_VERSION, version)
+                .putLong(KEY_LAST_UPDATE_CHECK, System.currentTimeMillis())
+                .apply()
+            version ?: cached
+        } catch (_: Exception) {
+            cached
+        }
+    }
+
+    /**
+     * Keeps track of the last version the user opened. Returns (previous, current)
+     * when the app was updated since the last launch, so the UI can notify the user.
+     */
+    fun trackAppVersion(context: Context): Pair<String, String>? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val current = getAppVersion(context)
+        val previous = prefs.getString("last_seen_version", null)
+        if (previous != current) {
+            prefs.edit().putString("last_seen_version", current).apply()
+            if (previous != null) return previous to current
+        }
+        return null
+    }
 }
 
 object CrashRecovery {
     private const val PREFS_NAME = "touch_assistant_prefs"
     private const val KEY_LAST_CRASH = "last_crash_summary"
+    private const val CRASH_LOG_FILE = "crash_reports.log"
+    private const val MAX_LOG_BYTES = 64L * 1024L
     @Volatile private var installed = false
 
     fun install(appContext: Context) {
@@ -289,9 +381,59 @@ object CrashRecovery {
                     .edit()
                     .putString(KEY_LAST_CRASH, summary)
                     .commit()
+                appendCrashLog(appContext, thread, throwable, summary)
             } catch (_: Exception) {
             }
             prev?.uncaughtException(thread, throwable)
+        }
+    }
+
+    /**
+     * Appends a full crash report to app-private storage (filesDir/crash_reports.log).
+     * The file never leaves the device and is removed by Android when the app is uninstalled.
+     */
+    private fun appendCrashLog(context: Context, thread: Thread, throwable: Throwable, summary: String) {
+        try {
+            val file = File(context.filesDir, CRASH_LOG_FILE)
+            if (file.length() > MAX_LOG_BYTES) {
+                // Keep only the newest half so the log can never grow unbounded
+                val existing = file.readText()
+                file.writeText(existing.takeLast((MAX_LOG_BYTES / 2).toInt()))
+            }
+            val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val version = try {
+                val pkg = context.packageManager.getPackageInfo(context.packageName, 0)
+                "${pkg.versionName} (${pkg.longVersionCode})"
+            } catch (_: Exception) {
+                "unknown"
+            }
+            val report = buildString {
+                appendLine("===== CRASH $timestamp =====")
+                appendLine("App: Nimo v$version")
+                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
+                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                appendLine("ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}")
+                appendLine("Thread: ${thread.name}")
+                appendLine("Summary: $summary")
+                appendLine(Log.getStackTraceString(throwable))
+                appendLine()
+            }
+            file.appendText(report)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun readCrashLog(context: Context): String = try {
+        val file = File(context.filesDir, CRASH_LOG_FILE)
+        if (file.exists()) file.readText() else ""
+    } catch (_: Exception) {
+        ""
+    }
+
+    fun clearCrashLog(context: Context) {
+        try {
+            File(context.filesDir, CRASH_LOG_FILE).delete()
+        } catch (_: Exception) {
         }
     }
 

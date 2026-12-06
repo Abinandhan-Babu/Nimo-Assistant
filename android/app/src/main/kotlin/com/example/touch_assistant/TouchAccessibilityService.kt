@@ -8,6 +8,7 @@ class TouchAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        CrashRecovery.install(applicationContext)
         // OS-grade battery optimization: request ZERO accessibility events over Binder
         // so this service sleeps at 0% CPU until the user explicitly taps a shortcut.
         serviceInfo = serviceInfo?.apply {
