@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "409270355889",
+    "project_id": "nimo-2c6c7",
+    "storage_bucket": "nimo-2c6c7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:409270355889:android:ad571f854a9d5ed6729f90",
+        "android_client_info": {
+          "package_name": "com.example.touch_assistant"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxfjvJ1aFiRLEj_Bk84KLLX_whb0aeTX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

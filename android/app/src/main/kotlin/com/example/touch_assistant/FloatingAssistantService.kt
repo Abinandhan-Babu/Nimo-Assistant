@@ -727,6 +727,7 @@ class FloatingAssistantService : Service() {
         isPanelDismissing = false
         mainHandler.removeCallbacks(autoDimRunnable)
         bubble?.visibility = View.INVISIBLE
+        Analytics.track(this, "ring_opened")
 
         val palette = currentPalette()
         val hubSize = dp(260)
@@ -859,6 +860,11 @@ class FloatingAssistantService : Service() {
                 attachSpringPress(this)
                 setOnClickListener {
                     triggerHaptic(heavy = false)
+                    Analytics.track(
+                        this@FloatingAssistantService,
+                        "action_used",
+                        mapOf("action" to if (item.action.startsWith("app:")) "custom_app" else item.action)
+                    )
                     when {
                         item.action.startsWith("app:") -> {
                             val pkg = item.action.removePrefix("app:")
@@ -1259,6 +1265,7 @@ class FloatingAssistantService : Service() {
 
     private fun showBlackoutOverlay() {
         if (blackoutView != null) return
+        Analytics.track(this, "blackout_shown")
         mainHandler.removeCallbacks(autoDimRunnable)
         bubble?.visibility = View.INVISIBLE
 

@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashRecovery.install(applicationContext)
+        Analytics.applyConsent(this)
+        Analytics.track(applicationContext, "app_open")
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -72,7 +74,8 @@ data class AssistantSettings(
     val hubTheme: String = "dark",
     val snapToEdge: Boolean = true,
     val haptics: Boolean = true,
-    val autoDim: Boolean = false
+    val autoDim: Boolean = false,
+    val analyticsEnabled: Boolean = true
 )
 
 data class InstalledApp(
@@ -247,7 +250,8 @@ object AssistantRepo {
             hubTheme = prefs.getString("hub_theme", "dark") ?: "dark",
             snapToEdge = prefs.getBoolean("snap_to_edge", true),
             haptics = prefs.getBoolean("haptics_enabled", true),
-            autoDim = prefs.getBoolean("auto_dim", false)
+            autoDim = prefs.getBoolean("auto_dim", false),
+            analyticsEnabled = prefs.getBoolean(Analytics.KEY_ENABLED, true)
         )
     }
 
@@ -262,6 +266,7 @@ object AssistantRepo {
             .putBoolean("haptics_enabled", settings.haptics)
             .putBoolean("auto_dim", settings.autoDim)
             .apply()
+        Analytics.setEnabled(context, settings.analyticsEnabled)
         FloatingAssistantService.refreshLive()
     }
 
@@ -286,7 +291,7 @@ object AssistantRepo {
     }
 
     /** Bump this together with versionName for every release. */
-    const val LAST_UPDATED = "December 6, 2026"
+    const val LAST_UPDATED = "December 7, 2026"
 
     private const val KEY_LATEST_VERSION = "latest_known_version"
     private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"

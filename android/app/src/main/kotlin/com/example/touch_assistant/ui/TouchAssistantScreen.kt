@@ -182,6 +182,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.touch_assistant.AssistantRepo
 import com.example.touch_assistant.AssistantSettings
+import com.example.touch_assistant.Analytics
 import com.example.touch_assistant.CrashRecovery
 import com.example.touch_assistant.InstalledApp
 import com.example.touch_assistant.R
@@ -740,6 +741,7 @@ fun TouchAssistantApp(
             onDismiss = { showCustomizeSheet = false },
             onSave = { updated ->
                 AssistantRepo.setRingActions(context, updated)
+                Analytics.track(context, "shortcuts_saved", mapOf("count" to updated.size))
                 ringActions = updated
                 showCustomizeSheet = false
                 showToast("Assistant shortcuts updated (${updated.size} actions).", isSuccess = true)
@@ -2455,6 +2457,27 @@ private fun AssistantSettingsSheet(
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
                     )
 
+                    Text(
+                        text = "PRIVACY",
+                        style = AppText.sectionHeader(),
+                        modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
+                    )
+                    ToggleOptionRow(
+                        icon = Icons.Rounded.PrivacyTip,
+                        iconTint = Color(0xFF34D399),
+                        title = "Usage analytics",
+                        subtitle = "Anonymous feature usage only. No personal data.",
+                        checked = draft.analyticsEnabled,
+                        isFirst = true,
+                        isLast = true,
+                        onToggle = { updateDraft(draft.copy(analyticsEnabled = it)) }
+                    )
+                    Text(
+                        text = "Helps the developer understand which features are used. Nothing is collected when off.",
+                        style = AppText.footnote(Color.White.copy(alpha = 0.56f)),
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                    )
+
                     var legalDialogType by remember { mutableStateOf<String?>(null) }
                     var showCrashLogDialog by remember { mutableStateOf(false) }
                     var crashLogContent by remember { mutableStateOf("") }
@@ -2622,7 +2645,7 @@ private fun AssistantSettingsSheet(
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         text = if (isPrivacy) {
-                                            "Nimo runs 100% locally on your device. It does not collect, store, or transmit personal data, screen content, or accessibility events. Crash reports are written only to the app's private storage on this device and are deleted when the app is uninstalled. Accessibility access is used strictly to perform system actions when you tap a shortcut."
+                                            "Nimo runs 100% locally on your device. It does not collect, store, or transmit personal data, screen content, or accessibility events. Anonymous usage analytics (feature taps, app opens, app version) can be turned off in Settings → Privacy. Crash reports are written only to the app's private storage on this device and are deleted when the app is uninstalled. Accessibility access is used strictly to perform system actions when you tap a shortcut."
                                         } else {
                                             "Nimo is provided as-is to offer quick floating shortcuts to standard Android system actions. You can enable, customize, or disable Nimo and its permissions at any time in Android System Settings."
                                         },
