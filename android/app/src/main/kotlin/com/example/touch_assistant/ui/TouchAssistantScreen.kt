@@ -308,9 +308,9 @@ private data class ShortcutDef(
 /**
  * Spacing hierarchy used across every sheet:
  * 3dp between rows of the same group, 8dp between a header/footnote and its content,
- * 16dp between separate sections.
+ * 24dp between separate sections.
  */
-private val SectionGap = 16.dp
+private val SectionGap = 24.dp
 
 private val allShortcuts = listOf(
     ShortcutDef("lock", "Lock", "Put your phone to sleep instantly", Icons.Rounded.Lock, null, Color(0xFFDDD8F8), Color(0xFF2A2256), Color(0xFFC084FC)),
