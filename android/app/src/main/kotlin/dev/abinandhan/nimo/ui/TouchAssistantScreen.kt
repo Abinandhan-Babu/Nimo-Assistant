@@ -1,4 +1,4 @@
-package com.example.touch_assistant.ui
+package dev.abinandhan.nimo.ui
 
 import android.app.Activity
 import android.content.Context
@@ -17,11 +17,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -30,10 +32,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -52,34 +57,47 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dock
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
@@ -93,6 +111,8 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ScreenshotMonitor
 import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
@@ -107,6 +127,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -117,10 +138,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -129,6 +153,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -172,6 +197,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
@@ -180,12 +206,14 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.example.touch_assistant.AssistantRepo
-import com.example.touch_assistant.AssistantSettings
-import com.example.touch_assistant.Analytics
-import com.example.touch_assistant.CrashRecovery
-import com.example.touch_assistant.InstalledApp
-import com.example.touch_assistant.R
+import dev.abinandhan.nimo.AssistantRepo
+import dev.abinandhan.nimo.AssistantSettings
+import dev.abinandhan.nimo.Analytics
+import dev.abinandhan.nimo.CrashRecovery
+import dev.abinandhan.nimo.InstalledApp
+import dev.abinandhan.nimo.R
+import dev.abinandhan.nimo.Suggestion
+import dev.abinandhan.nimo.SuggestionsRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -351,6 +379,7 @@ fun TouchAssistantApp(
     var showAssistantSheet by remember { mutableStateOf(false) }
     var showDisclosureDialog by remember { mutableStateOf(false) }
     var showAccessibilityHelpDialog by remember { mutableStateOf(false) }
+    var showAnalyticsConsent by remember { mutableStateOf(!Analytics.consentAsked(context)) }
     var lastCrashSummary by remember { mutableStateOf<String?>(null) }
     var appResumed by remember { mutableStateOf(true) }
 
@@ -387,15 +416,25 @@ fun TouchAssistantApp(
     }
 
     fun refreshStatus() {
+        val prevAcc = accessibilityEnabled
+        val prevOv = overlayGranted
         val acc = AssistantRepo.isAccessibilityEnabled(context)
         val accConn = AssistantRepo.isAccessibilityConnected()
         val ov = AssistantRepo.hasOverlayPermission(context)
         var running = AssistantRepo.isOverlayRunning()
         var autoStarted = false
 
+        if (!prevAcc && acc) {
+            Analytics.track(context, "permission_granted", mapOf("permission" to "accessibility"))
+        }
+        if (!prevOv && ov) {
+            Analytics.track(context, "permission_granted", mapOf("permission" to "overlay"))
+        }
+
         if (awaitingAccessibilityReturn) {
             awaitingAccessibilityReturn = false
             if (!acc) {
+                Analytics.track(context, "permission_denied", mapOf("permission" to "accessibility"))
                 showToast(
                     "Accessibility wasn’t enabled. Allow Restricted settings in App Info if greyed out.",
                     isError = true
@@ -521,9 +560,11 @@ fun TouchAssistantApp(
                                     } else {
                                         if (!overlayGranted) {
                                             pendingStartAfterPermission = true
+                                            Analytics.track(context, "permission_denied", mapOf("permission" to "overlay"))
                                             AssistantRepo.openOverlaySettings(context)
                                         } else if (!accessibilityEnabled) {
                                             pendingStartAfterPermission = true
+                                            Analytics.track(context, "permission_denied", mapOf("permission" to "accessibility"))
                                             showDisclosureDialog = true
                                         } else {
                                             pendingStartAfterPermission = false
@@ -741,7 +782,7 @@ fun TouchAssistantApp(
             onDismiss = { showCustomizeSheet = false },
             onSave = { updated ->
                 AssistantRepo.setRingActions(context, updated)
-                Analytics.track(context, "shortcuts_saved", mapOf("count" to updated.size))
+                Analytics.track(context, "shortcut_customized", mapOf("count" to updated.size))
                 ringActions = updated
                 showCustomizeSheet = false
                 showToast("Assistant shortcuts updated (${updated.size} actions).", isSuccess = true)
@@ -764,6 +805,19 @@ fun TouchAssistantApp(
                 showAssistantSheet = false
             },
             onSave = { updated ->
+                val changed = buildList {
+                    if (updated.themeMode != assistantSettings.themeMode) add("theme")
+                    if (updated.bubbleSize != assistantSettings.bubbleSize) add("bubble_size")
+                    if (updated.idleOpacity != assistantSettings.idleOpacity) add("idle_opacity")
+                    if (updated.hubTheme != assistantSettings.hubTheme) add("hub_theme")
+                    if (updated.snapToEdge != assistantSettings.snapToEdge) add("snap_to_edge")
+                    if (updated.haptics != assistantSettings.haptics) add("haptics")
+                    if (updated.autoDim != assistantSettings.autoDim) add("auto_dim")
+                    if (updated.analyticsEnabled != assistantSettings.analyticsEnabled) add("analytics")
+                }
+                if (changed.isNotEmpty() && updated.analyticsEnabled) {
+                    Analytics.track(context, "settings_changed", mapOf("changed" to changed.joinToString(",")))
+                }
                 AssistantRepo.setSettings(context, updated)
                 assistantSettings = updated
                 onThemeModeChanged(updated.themeMode)
@@ -851,10 +905,26 @@ fun TouchAssistantApp(
             onDismiss = { lastCrashSummary = null }
         )
     }
+
+    // First-run analytics consent (opt-in)
+    if (showAnalyticsConsent) {
+        AnalyticsConsentDialog(
+            onAllow = {
+                Analytics.recordConsent(context, true)
+                assistantSettings = assistantSettings.copy(analyticsEnabled = true)
+                showAnalyticsConsent = false
+            },
+            onDecline = {
+                Analytics.recordConsent(context, false)
+                assistantSettings = assistantSettings.copy(analyticsEnabled = false)
+                showAnalyticsConsent = false
+            }
+        )
+    }
 }
 
 @Composable
-private fun VibrantBackdrop() {
+internal fun VibrantBackdrop() {
     val palette = LocalTouchPalette.current
     Box(
         modifier = Modifier
@@ -898,21 +968,27 @@ private fun VibrantBackdrop() {
 
 private class M3MorphShape(
     private val morph: Morph,
-    private val progress: Float
+    private val progressProvider: () -> Float,
+    private val rotationProvider: () -> Float
 ) : Shape {
+    private val androidPath = android.graphics.Path()
+    private val gMatrix = android.graphics.Matrix()
+
     override fun createOutline(
         size: androidx.compose.ui.geometry.Size,
         layoutDirection: LayoutDirection,
         density: Density
     ): Outline {
-        val androidPath = android.graphics.Path()
-        morph.toPath(progress.coerceIn(0f, 1f), androidPath)
-        val composePath = androidPath.asComposePath()
-        val matrix = Matrix().apply {
-            scale(size.width, size.height)
+        androidPath.rewind()
+        morph.toPath(progressProvider().coerceIn(0f, 1f), androidPath)
+        gMatrix.reset()
+        gMatrix.postScale(size.width, size.height)
+        val rot = rotationProvider()
+        if (rot != 0f) {
+            gMatrix.postRotate(rot, size.width / 2f, size.height / 2f)
         }
-        composePath.transform(matrix)
-        return Outline.Generic(composePath)
+        androidPath.transform(gMatrix)
+        return Outline.Generic(androidPath.asComposePath())
     }
 }
 
@@ -935,41 +1011,50 @@ private fun MorphingTopBarLogo(
     }
     var fromIdx by remember { mutableStateOf(0) }
     var toIdx by remember { mutableStateOf(1) }
-    var tapNonce by remember { mutableStateOf(0) }
+    var baseRotation by remember { mutableStateOf(0f) }
+    var boostNext by remember { mutableStateOf(false) }
     val morphProgress = remember { Animatable(0f) }
 
     val currentMorph = remember(fromIdx, toIdx) {
         Morph(shapes[fromIdx], shapes[toIdx])
     }
 
-    // Fast M3 Expressive spring morph with visible overshoot pop
-    LaunchedEffect(active, tapNonce) {
+    // Continuous fluid M3 Expressive morph — reads progress in graphicsLayer (zero per-frame recomposition)
+    LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         while (true) {
-            if (tapNonce == 0) delay(1100L)
             val next = (toIdx + 1) % shapes.size
+            val duration = if (boostNext) 320 else 580
+            boostNext = false
             morphProgress.snapTo(0f)
             morphProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.48f, stiffness = 920f)
+                animationSpec = tween(
+                    durationMillis = duration,
+                    easing = androidx.compose.animation.core.EaseInOutCubic
+                )
             )
             fromIdx = toIdx
             toIdx = next
+            baseRotation = (baseRotation + 45f) % 360f
             morphProgress.snapTo(0f)
-            delay(1100L)
         }
     }
 
-    val rawP = morphProgress.value
-    val morphShape = M3MorphShape(currentMorph, rawP.coerceIn(0f, 1f))
+    val morphShape = remember(currentMorph, baseRotation) {
+        M3MorphShape(
+            morph = currentMorph,
+            progressProvider = { morphProgress.value },
+            rotationProvider = { baseRotation + morphProgress.value.coerceIn(0f, 1f) * 45f }
+        )
+    }
 
     Box(
         modifier = Modifier
             .size(56.dp)
             .graphicsLayer {
-                // Expressive spring overshoot pop when morphProgress overshoots > 1f
-                val overshoot = (rawP - 1f).coerceIn(-0.12f, 0.25f)
-                val s = 1f + overshoot * 0.35f
+                val p = morphProgress.value.coerceIn(0f, 1f)
+                val s = 1f + 0.04f * sin(p * Math.PI).toFloat()
                 scaleX = s
                 scaleY = s
                 shape = morphShape
@@ -980,7 +1065,7 @@ private fun MorphingTopBarLogo(
                 indication = null
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                tapNonce++
+                boostNext = true
             }
     ) {
         if (palette.isDark) {
@@ -1147,7 +1232,7 @@ private fun PlateLiftToast(
 }
 
 @Composable
-private fun ProgressiveBlurHeader(
+internal fun ProgressiveBlurHeader(
     progressProvider: () -> Float,
     tintColor: Color,
     modifier: Modifier = Modifier,
@@ -1383,7 +1468,7 @@ private fun CustomizeShortcutsSheet(
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val context = LocalContext.current
     val allowedIds = remember { allShortcuts.map { it.id }.toSet() }
     val draft = remember {
@@ -1419,12 +1504,12 @@ private fun CustomizeShortcutsSheet(
     ) {
         Surface(
             color = palette.sheetBg,
-            shape = RoundedCornerShape(cornerRadius),
+            shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                .widthIn(max = 640.dp)
+                .align(Alignment.CenterHorizontally)
                 .fillMaxHeight(0.92f)
-                .heightIn(max = 640.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
                 val activeItems = draft.mapNotNull { id ->
@@ -1457,7 +1542,7 @@ private fun CustomizeShortcutsSheet(
                     item(key = "hdr_arrange") {
                         Text(
                             text = "ARRANGE MENU",
-                            style = AppText.sectionHeader(),
+                            style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                             modifier = Modifier.padding(start = 14.dp, bottom = 8.dp)
                         )
                     }
@@ -1484,8 +1569,8 @@ private fun CustomizeShortcutsSheet(
                                 .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("ACTIVE", style = AppText.sectionHeader())
-                            Text("${activeItems.size}/6", style = AppText.sectionHeader())
+                            Text("ACTIVE", style = AppText.sectionHeader(palette.sheetOnSurfaceVariant))
+                            Text("${activeItems.size}/6", style = AppText.sectionHeader(palette.sheetOnSurfaceVariant))
                         }
                     }
                     items(activeItems.size, key = { activeItems[it].id }) { idx ->
@@ -1515,7 +1600,7 @@ private fun CustomizeShortcutsSheet(
                     item(key = "ftr_active") {
                         Text(
                             text = "Home stays pinned in the center of the radial assistant.",
-                            style = AppText.footnote(Color.White.copy(alpha = 0.56f)),
+                            style = AppText.footnote(palette.sheetOnSurfaceVariant),
                             modifier = Modifier
                                 .animateItem(fadeInSpec = itemFadeSpec, placementSpec = itemPlacementSpec, fadeOutSpec = itemFadeSpec)
                                 .padding(start = 14.dp, end = 14.dp, top = 8.dp)
@@ -1526,7 +1611,7 @@ private fun CustomizeShortcutsSheet(
                         item(key = "hdr_inactive") {
                             Text(
                                 text = "NOT ACTIVE",
-                                style = AppText.sectionHeader(),
+                                style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                                 modifier = Modifier
                                     .animateItem(fadeInSpec = itemFadeSpec, placementSpec = itemPlacementSpec, fadeOutSpec = itemFadeSpec)
                                     .padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
@@ -1564,14 +1649,14 @@ private fun CustomizeShortcutsSheet(
                     item(key = "hdr_custom_apps") {
                         Text(
                             text = "CUSTOM APPS",
-                            style = AppText.sectionHeader(),
+                            style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                             modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                         )
                     }
                     item(key = "row_assign_app") {
                         SheetSystemSettingRow(
                             icon = Icons.Rounded.Apps,
-                            iconTint = Color(0xFF60A5FA),
+                            iconTint = if (palette.isDark) Color(0xFF60A5FA) else Color(0xFF0A74FF),
                             title = "Assign custom app",
                             subtitle = "Launch any installed app from Nimo",
                             isFirst = true,
@@ -1677,7 +1762,7 @@ private fun CustomAppPickerDialog(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Loading apps…", style = AppText.footnote(Color.White.copy(alpha = 0.7f)))
+                        Text("Loading apps…", style = AppText.footnote(palette.sheetOnSurfaceVariant))
                     }
                 } else {
                     LazyColumn(
@@ -1732,14 +1817,14 @@ private fun CustomAppPickerDialog(
                                     Icon(
                                         Icons.Rounded.Apps,
                                         contentDescription = null,
-                                        tint = Color(0xFF60A5FA),
+                                        tint = if (palette.isDark) Color(0xFF60A5FA) else Color(0xFF0A74FF),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Text(
                                     text = app.label,
-                                    style = AppText.listRow(Color.White),
+                                    style = AppText.listRow(palette.sheetOnSurface),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -1747,7 +1832,7 @@ private fun CustomAppPickerDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = if (isSelected) "✓" else "+",
-                                    style = AppText.symbol(17f, if (isSelected) Color(0xFFD5EDE2) else Color.White.copy(alpha = 0.55f))
+                                    style = AppText.symbol(17f, if (isSelected) palette.accent else palette.sheetOnSurfaceVariant)
                                 )
                             }
                         }
@@ -1775,7 +1860,7 @@ private fun CustomAppPickerDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "CUSTOM APPS",
-                                style = AppText.sheetLargeTitle(Color.White).copy(
+                                style = AppText.sheetLargeTitle(palette.sheetOnSurface).copy(
                                     fontSize = androidx.compose.ui.unit.TextUnit(22f, androidx.compose.ui.unit.TextUnitType.Sp),
                                     lineHeight = androidx.compose.ui.unit.TextUnit(25f, androidx.compose.ui.unit.TextUnitType.Sp)
                                 ),
@@ -1785,7 +1870,7 @@ private fun CustomAppPickerDialog(
                             Spacer(Modifier.height(1.dp))
                             Text(
                                 text = "${selectedIds.size}/6 active slots used",
-                                style = AppText.footnote(Color.White.copy(alpha = 0.62f), tabular = true),
+                                style = AppText.footnote(palette.sheetOnSurfaceVariant, tabular = true),
                                 maxLines = 1
                             )
                         }
@@ -1795,14 +1880,14 @@ private fun CustomAppPickerDialog(
                             interactionSource = closeInteraction,
                             shapes = IconButtonDefaults.shapes(),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (palette.isDark) palette.secondaryBtnBg else Color.White.copy(alpha = 0.14f),
-                                contentColor = palette.secondaryBtnContent
+                                containerColor = if (palette.isDark) palette.secondaryBtnBg else palette.sheetOnSurface.copy(alpha = 0.12f),
+                                contentColor = if (palette.isDark) palette.secondaryBtnContent else palette.sheetOnSurface
                             ),
                             modifier = Modifier
                                 .size(40.dp)
                                 .instantPress(closeInteraction)
                         ) {
-                            Text("✕", style = AppText.symbol(16f, palette.secondaryBtnContent))
+                            Text("✕", style = AppText.symbol(16f, if (palette.isDark) palette.secondaryBtnContent else palette.sheetOnSurface))
                         }
                     }
                 }
@@ -1829,8 +1914,8 @@ private fun CustomAppPickerDialog(
                         interactionSource = doneInteraction,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.primaryBtnBg,
-                            contentColor = palette.primaryBtnText
+                            containerColor = palette.sheetBtnBg,
+                            contentColor = palette.sheetBtnText
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1839,7 +1924,7 @@ private fun CustomAppPickerDialog(
                     ) {
                         Text(
                             "Done",
-                            style = AppText.footnote(palette.primaryBtnText, emphasized = true),
+                            style = AppText.footnote(palette.sheetBtnText, emphasized = true),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1910,7 +1995,7 @@ private fun RadialHubArrangeCard(
                 .size(hubSizeDp)
                 .clip(CircleShape)
                 .background(palette.sheetBg)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .border(1.dp, palette.sheetOnSurface.copy(alpha = 0.14f), CircleShape)
         ) {
             // Center pinned Home scallop
             Box(
@@ -1918,13 +2003,13 @@ private fun RadialHubArrangeCard(
                     .align(Alignment.Center)
                     .size(centerSizeDp)
                     .clip(Scallop8Shape)
-                    .background(palette.primaryBtnBg),
+                    .background(palette.sheetBtnBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Home,
                     contentDescription = "Home",
-                    tint = palette.primaryBtnText,
+                    tint = palette.sheetBtnText,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -1983,7 +2068,7 @@ private fun RadialHubArrangeCard(
                         .clip(Scallop8Shape)
                         .background(
                             if (isSelected || isDragging) palette.accent
-                            else Color(0xFF45505C)
+                            else if (palette.isDark) Color(0xFF45505C) else Color(0xFFDDE5F0)
                         )
                         .pointerInput(fn.id, activeItems.size) {
                             detectDragGestures(
@@ -2041,7 +2126,7 @@ private fun RadialHubArrangeCard(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    val iconTint = if (isSelected || isDragging) palette.onAccent else Color(0xFFE8F0FE)
+                    val iconTint = if (isSelected || isDragging) palette.onAccent else if (palette.isDark) Color(0xFFE8F0FE) else palette.sheetOnSurface
                     if (appBmp != null) {
                         Image(
                             bitmap = appBmp,
@@ -2069,7 +2154,7 @@ private fun RadialHubArrangeCard(
                 "Tap another slot on the ring to swap"
             else
                 "Drag or tap two icons to rearrange your radial menu",
-            style = AppText.footnote(Color.White.copy(alpha = 0.64f)),
+            style = AppText.footnote(palette.sheetOnSurfaceVariant),
             textAlign = TextAlign.Center
         )
     }
@@ -2118,8 +2203,8 @@ private fun SheetShortcutRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(fn.label, style = AppText.listRow(Color.White))
-            Text(fn.subtitle, style = AppText.footnote(Color.White.copy(alpha = 0.62f)))
+            Text(fn.label, style = AppText.listRow(palette.sheetOnSurface))
+            Text(fn.subtitle, style = AppText.footnote(palette.sheetOnSurfaceVariant))
         }
         Spacer(Modifier.width(8.dp))
         AnimatedContent(
@@ -2132,7 +2217,7 @@ private fun SheetShortcutRow(
         ) { isSel ->
             Text(
                 text = if (isSel) "✓" else "+",
-                style = AppText.symbol(17f, if (isSel) Color(0xFFD5EDE2) else Color.White.copy(alpha = 0.55f))
+                style = AppText.symbol(17f, if (isSel) palette.accent else palette.sheetOnSurfaceVariant)
             )
         }
     }
@@ -2178,13 +2263,13 @@ private fun SheetSystemSettingRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = AppText.listRow(Color.White))
+            Text(title, style = AppText.listRow(palette.sheetOnSurface))
             if (subtitle.isNotEmpty()) {
-                Text(subtitle, style = AppText.footnote(Color.White.copy(alpha = 0.62f)))
+                Text(subtitle, style = AppText.footnote(palette.sheetOnSurfaceVariant))
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text("›", style = AppText.symbol(17f, Color.White.copy(alpha = 0.60f)))
+        Text("›", style = AppText.symbol(17f, palette.sheetOnSurfaceVariant))
     }
 }
 
@@ -2217,7 +2302,7 @@ private fun SheetLargeHeader(
                 modifier = Modifier
                     .size(36.dp, 4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.28f))
+                    .background(palette.sheetOnSurface.copy(alpha = 0.22f))
             )
             Spacer(Modifier.height(12.dp))
             Row(
@@ -2227,14 +2312,14 @@ private fun SheetLargeHeader(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = AppText.sheetLargeTitle(Color.White),
+                        style = AppText.sheetLargeTitle(palette.sheetOnSurface),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        style = AppText.footnote(Color.White.copy(alpha = 0.62f), tabular = true),
+                        style = AppText.footnote(palette.sheetOnSurfaceVariant, tabular = true),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2253,8 +2338,8 @@ private fun SheetLargeHeader(
                                 interactionSource = saveInteraction,
                                 shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primaryBtnBg,
-                                    contentColor = palette.primaryBtnText
+                                    containerColor = palette.sheetBtnBg,
+                                    contentColor = palette.sheetBtnText
                                 ),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
@@ -2265,7 +2350,7 @@ private fun SheetLargeHeader(
                             ) {
                                 Text(
                                     text = "Save",
-                                    style = AppText.headline(palette.primaryBtnText),
+                                    style = AppText.headline(palette.sheetBtnText),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -2280,15 +2365,15 @@ private fun SheetLargeHeader(
                                 interactionSource = cancelInteraction,
                                 shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = if (palette.isDark) palette.secondaryBtnBg else Color.White.copy(alpha = 0.14f),
-                                    contentColor = palette.secondaryBtnContent
+                                    containerColor = if (palette.isDark) palette.secondaryBtnBg else palette.sheetOnSurface.copy(alpha = 0.12f),
+                                    contentColor = if (palette.isDark) palette.secondaryBtnContent else palette.sheetOnSurface
                                 ),
                                 modifier = Modifier
                                     .size(56.dp)
                                     .animateWidth(cancelInteraction)
                                     .instantPress(cancelInteraction)
                             ) {
-                                Text("✕", style = AppText.symbol(19f, palette.secondaryBtnContent))
+                                Text("✕", style = AppText.symbol(19f, if (palette.isDark) palette.secondaryBtnContent else palette.sheetOnSurface))
                             }
                         },
                         menuContent = {}
@@ -2310,7 +2395,7 @@ private fun AssistantSettingsSheet(
     onRepairAssistant: () -> Unit,
     onOpenRestrictedHelp: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var draft by remember { mutableStateOf(initialSettings) }
     val scrollState = rememberScrollState()
     val blurProgress by remember {
@@ -2318,10 +2403,6 @@ private fun AssistantSettingsSheet(
     }
     val palette = LocalTouchPalette.current
     val sheetContext = LocalContext.current
-    var latestVersion by remember { mutableStateOf(AssistantRepo.getLatestKnownVersion(sheetContext)) }
-    LaunchedEffect(Unit) {
-        latestVersion = withContext(Dispatchers.IO) { AssistantRepo.checkForUpdate(sheetContext) }
-    }
 
     fun updateDraft(next: AssistantSettings) {
         draft = next
@@ -2338,12 +2419,12 @@ private fun AssistantSettingsSheet(
     ) {
         Surface(
             color = palette.sheetBg,
-            shape = RoundedCornerShape(cornerRadius),
+            shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                .widthIn(max = 640.dp)
+                .align(Alignment.CenterHorizontally)
                 .fillMaxHeight(0.92f)
-                .heightIn(max = 630.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
                 Column(
@@ -2354,7 +2435,7 @@ private fun AssistantSettingsSheet(
                 ) {
                     Text(
                         text = "APPEARANCE",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 8.dp)
                     )
                     ThemeModeOptionRow(
@@ -2366,7 +2447,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     SegmentOptionCard(
                         icon = Icons.Rounded.TouchApp,
-                        iconTint = Color(0xFFF3ECD2),
+                        iconTint = if (palette.isDark) Color(0xFFF3ECD2) else Color(0xFFB45309),
                         title = "Bubble size",
                         subtitle = "Floating button diameter on screen",
                         options = listOf("small" to "Small", "medium" to "Medium", "large" to "Large"),
@@ -2378,7 +2459,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     SegmentOptionCard(
                         icon = Icons.Rounded.Palette,
-                        iconTint = Color(0xFFDDD8F8),
+                        iconTint = if (palette.isDark) Color(0xFFDDD8F8) else Color(0xFF6D28D9),
                         title = "Radial hub theme",
                         subtitle = "Surface style for the floating overlay",
                         options = listOf("dark" to "Dark", "blue" to "Blue", "light" to "Light"),
@@ -2396,10 +2477,10 @@ private fun AssistantSettingsSheet(
                             .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Opacity, contentDescription = null, tint = Color(0xFFD2EAF8), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Opacity, contentDescription = null, tint = if (palette.isDark) Color(0xFFD2EAF8) else Color(0xFF0369A1), modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text("Bubble opacity", style = AppText.listRow(Color.White), modifier = Modifier.weight(1f))
-                            Text("${(draft.idleOpacity * 100).roundToInt()}%", style = AppText.footnote(Color.White.copy(alpha = 0.68f), tabular = true))
+                            Text("Bubble opacity", style = AppText.listRow(palette.sheetOnSurface), modifier = Modifier.weight(1f))
+                            Text("${(draft.idleOpacity * 100).roundToInt()}%", style = AppText.footnote(palette.sheetOnSurfaceVariant, tabular = true))
                         }
                         Slider(
                             value = draft.idleOpacity,
@@ -2407,21 +2488,21 @@ private fun AssistantSettingsSheet(
                             valueRange = 0.4f..1.0f,
                             steps = 11,
                             colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
+                                thumbColor = palette.sheetBtnBg,
                                 activeTrackColor = palette.accent,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                inactiveTrackColor = palette.sheetOnSurface.copy(alpha = 0.16f)
                             )
                         )
                     }
 
                     Text(
                         text = "BEHAVIOR",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     ToggleOptionRow(
                         icon = Icons.Rounded.Dock,
-                        iconTint = Color(0xFFD5EDE2),
+                        iconTint = if (palette.isDark) Color(0xFFD5EDE2) else Color(0xFF047857),
                         title = "Snap to edge",
                         subtitle = "Dock the bubble to the nearest screen side",
                         checked = draft.snapToEdge,
@@ -2432,7 +2513,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     ToggleOptionRow(
                         icon = Icons.Rounded.Vibration,
-                        iconTint = Color(0xFFF0D9E8),
+                        iconTint = if (palette.isDark) Color(0xFFF0D9E8) else Color(0xFFBE185D),
                         title = "Haptic feedback",
                         subtitle = "Subtle vibration when tapping shortcuts",
                         checked = draft.haptics,
@@ -2443,7 +2524,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     ToggleOptionRow(
                         icon = Icons.Rounded.Brightness4,
-                        iconTint = Color(0xFFF2DFD3),
+                        iconTint = if (palette.isDark) Color(0xFFF2DFD3) else Color(0xFFC2410C),
                         title = "Auto-dim when idle",
                         subtitle = "Fade the floating bubble when unused",
                         checked = draft.autoDim,
@@ -2453,34 +2534,35 @@ private fun AssistantSettingsSheet(
                     )
                     Text(
                         text = "Changes preview live on your running floating assistant.",
-                        style = AppText.footnote(Color.White.copy(alpha = 0.56f)),
+                        style = AppText.footnote(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
                     )
 
                     Text(
                         text = "PRIVACY",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     ToggleOptionRow(
                         icon = Icons.Rounded.PrivacyTip,
-                        iconTint = Color(0xFF34D399),
+                        iconTint = if (palette.isDark) Color(0xFF34D399) else Color(0xFF047857),
                         title = "Usage analytics",
-                        subtitle = "Anonymous feature usage only. No personal data.",
+                        subtitle = "",
                         checked = draft.analyticsEnabled,
                         isFirst = true,
                         isLast = true,
                         onToggle = { updateDraft(draft.copy(analyticsEnabled = it)) }
                     )
                     Text(
-                        text = "Helps the developer understand which features are used. Nothing is collected when off.",
-                        style = AppText.footnote(Color.White.copy(alpha = 0.56f)),
+                        text = "Help us improve by sharing how you use features. No personal data is collected",
+                        style = AppText.footnote(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
                     )
 
                     var legalDialogType by remember { mutableStateOf<String?>(null) }
                     var showCrashLogDialog by remember { mutableStateOf(false) }
                     var crashLogContent by remember { mutableStateOf("") }
+                    var showSuggestScreen by remember { mutableStateOf(false) }
                     val appVersion = remember {
                         try {
                             val pkg = sheetContext.packageManager.getPackageInfo(sheetContext.packageName, 0)
@@ -2502,12 +2584,12 @@ private fun AssistantSettingsSheet(
 
                     Text(
                         text = "TROUBLESHOOTING",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.RestartAlt,
-                        iconTint = Color(0xFF38BDF8),
+                        iconTint = if (palette.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
                         title = "Restart & reset assistant",
                         subtitle = "",
                         isFirst = true,
@@ -2517,7 +2599,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.BugReport,
-                        iconTint = Color(0xFFFF9F0A),
+                        iconTint = if (palette.isDark) Color(0xFFFF9F0A) else Color(0xFFD97706),
                         title = "Crash reports",
                         subtitle = "Stored only on this device",
                         isFirst = false,
@@ -2528,61 +2610,49 @@ private fun AssistantSettingsSheet(
                     }
                     Spacer(Modifier.height(3.dp))
                     SheetSystemSettingRow(
-                        icon = Icons.Rounded.AccessibilityNew,
-                        iconTint = Color(0xFFFBBF24),
-                        title = "Restricted settings help",
-                        subtitle = "",
+                        icon = Icons.Rounded.BatterySaver,
+                        iconTint = if (palette.isDark) Color(0xFF84CC16) else Color(0xFF4D7C0F),
+                        title = "Battery optimization",
+                        subtitle = "Keep Nimo alive on aggressive phones",
                         isFirst = false,
-                        isLast = false,
-                        onClick = onOpenRestrictedHelp
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    val updateAvailable = latestVersion != null &&
-                        AssistantRepo.compareVersions(latestVersion!!, AssistantRepo.getAppVersion(sheetContext)) > 0
-                    SheetSystemSettingRow(
-                        icon = Icons.Rounded.Info,
-                        iconTint = Color(0xFF60A5FA),
-                        title = "Check for updates",
-                        subtitle = if (updateAvailable)
-                            "Update available · v$latestVersion"
-                        else
-                            "Last updated on ${AssistantRepo.LAST_UPDATED}",
-                        isFirst = false,
-                        isLast = true
+                        isLast = false
                     ) {
                         try {
                             sheetContext.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/Abinandhan-Babu/Nimo-Assistant/releases")
-                                )
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                             )
                         } catch (_: Exception) {
+                            AssistantRepo.openAppInfo(sheetContext)
                         }
                     }
+                    Spacer(Modifier.height(3.dp))
+                    SheetSystemSettingRow(
+                        icon = Icons.Rounded.AccessibilityNew,
+                        iconTint = if (palette.isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                        title = "Restricted settings help",
+                        subtitle = "",
+                        isFirst = false,
+                        isLast = true,
+                        onClick = onOpenRestrictedHelp
+                    )
 
                     Text(
                         text = "FEEDBACK",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.Lightbulb,
-                        iconTint = Color(0xFFFFD60A),
+                        iconTint = if (palette.isDark) Color(0xFFFFD60A) else Color(0xFFD97706),
                         title = "Suggest a feature",
-                        subtitle = "",
+                        subtitle = "Suggest & vote on upcoming features",
                         isFirst = true,
                         isLast = false
-                    ) {
-                        openEmail(
-                            subject = "Nimo — Feature Suggestion",
-                            body = "Hi Nimo team,\n\nI'd love to suggest a feature:\n\n"
-                        )
-                    }
+                    ) { showSuggestScreen = true }
                     Spacer(Modifier.height(3.dp))
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.BugReport,
-                        iconTint = Color(0xFFFF5C5C),
+                        iconTint = if (palette.isDark) Color(0xFFFF5C5C) else Color(0xFFDC2626),
                         title = "Report an issue",
                         subtitle = "",
                         isFirst = false,
@@ -2596,12 +2666,12 @@ private fun AssistantSettingsSheet(
 
                     Text(
                         text = "LEGAL",
-                        style = AppText.sectionHeader(),
+                        style = AppText.sectionHeader(palette.sheetOnSurfaceVariant),
                         modifier = Modifier.padding(start = 14.dp, top = SectionGap, bottom = 8.dp)
                     )
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.Description,
-                        iconTint = Color(0xFF38BDF8),
+                        iconTint = if (palette.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
                         title = "Terms of service",
                         subtitle = "",
                         isFirst = true,
@@ -2610,7 +2680,7 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(3.dp))
                     SheetSystemSettingRow(
                         icon = Icons.Rounded.PrivacyTip,
-                        iconTint = Color(0xFF34D399),
+                        iconTint = if (palette.isDark) Color(0xFF34D399) else Color(0xFF047857),
                         title = "Privacy policy",
                         subtitle = "",
                         isFirst = false,
@@ -2620,13 +2690,15 @@ private fun AssistantSettingsSheet(
                     Spacer(Modifier.height(SectionGap))
                     Text(
                         text = "Nimo v$appVersion",
-                        style = AppText.footnote(Color.White.copy(alpha = 0.45f), tabular = true),
+                        style = AppText.footnote(palette.sheetOnSurfaceVariant, tabular = true),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     if (legalDialogType != null) {
                         val isPrivacy = legalDialogType == "privacy"
+                        val privacyAccent = if (palette.isDark) Color(0xFF34D399) else Color(0xFF059669)
+                        val termsAccent = if (palette.isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
                         Dialog(onDismissRequest = { legalDialogType = null }) {
                             Surface(
                                 color = palette.dialogBg,
@@ -2634,40 +2706,143 @@ private fun AssistantSettingsSheet(
                                 tonalElevation = 8.dp
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(24.dp),
+                                    modifier = Modifier.padding(22.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background((if (isPrivacy) privacyAccent else termsAccent).copy(alpha = 0.14f))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPrivacy) Icons.Rounded.PrivacyTip else Icons.Rounded.Description,
+                                            contentDescription = null,
+                                            tint = if (isPrivacy) privacyAccent else termsAccent,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(10.dp))
                                     Text(
                                         text = if (isPrivacy) "Privacy Policy" else "Terms of Service",
-                                        style = AppText.headline(Color.White),
+                                        style = AppText.header(palette.sheetOnSurface),
                                         textAlign = TextAlign.Center
                                     )
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        text = if (isPrivacy) {
-                                            "Nimo runs 100% locally on your device. It does not collect, store, or transmit personal data, screen content, or accessibility events. Anonymous usage analytics (feature taps, app opens, app version) can be turned off in Settings → Privacy. Crash reports are written only to the app's private storage on this device and are deleted when the app is uninstalled. Accessibility access is used strictly to perform system actions when you tap a shortcut."
-                                        } else {
-                                            "Nimo is provided as-is to offer quick floating shortcuts to standard Android system actions. You can enable, customize, or disable Nimo and its permissions at any time in Android System Settings."
-                                        },
-                                        style = AppText.footnote(Color.White.copy(alpha = 0.78f)),
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(Modifier.height(20.dp))
+                                    if (isPrivacy) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "Simple, honest, and private.",
+                                            style = AppText.footnote(palette.sheetOnSurfaceVariant),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(Modifier.height(14.dp))
+                                        val privacyItems = listOf(
+                                            Triple(
+                                                Icons.Rounded.Lock,
+                                                if (palette.isDark) Color(0xFF34D399) else Color(0xFF059669),
+                                                "Your info stays private" to "Nimo never reads your screen or collects personal details like your name, email, or files."
+                                            ),
+                                            Triple(
+                                                Icons.Rounded.Tune,
+                                                if (palette.isDark) Color(0xFF60A5FA) else Color(0xFF2563EB),
+                                                "Optional usage stats" to "Only if you turn it on: basic info like which shortcuts you use, app version, and phone model to help improve Nimo. Change anytime in Settings → Privacy."
+                                            ),
+                                            Triple(
+                                                Icons.Rounded.Lightbulb,
+                                                if (palette.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488),
+                                                "Feature suggestions" to "Ideas and upvotes you share are saved online with no account or personal details."
+                                            ),
+                                            Triple(
+                                                Icons.Rounded.BugReport,
+                                                if (palette.isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                                                "Crash logs stay on your phone" to "Saved only on your device and removed if you uninstall Nimo."
+                                            ),
+                                            Triple(
+                                                Icons.Rounded.AccessibilityNew,
+                                                if (palette.isDark) Color(0xFFC084FC) else Color(0xFF7C3AED),
+                                                "Why Accessibility is needed" to "Used only to run actions like Home, Back, or Screenshot when you tap a shortcut."
+                                            )
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 360.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            privacyItems.forEachIndexed { index, (itemIcon, itemTint, copy) ->
+                                                val topR = if (index == 0) 18.dp else 6.dp
+                                                val bottomR = if (index == privacyItems.lastIndex) 18.dp else 6.dp
+                                                Row(
+                                                    verticalAlignment = Alignment.Top,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(
+                                                            RoundedCornerShape(
+                                                                topStart = topR,
+                                                                topEnd = topR,
+                                                                bottomStart = bottomR,
+                                                                bottomEnd = bottomR
+                                                            )
+                                                        )
+                                                        .background(palette.permRowRest)
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .padding(top = 2.dp)
+                                                            .size(30.dp)
+                                                            .clip(CircleShape)
+                                                            .background(itemTint.copy(alpha = 0.14f))
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = itemIcon,
+                                                            contentDescription = null,
+                                                            tint = itemTint,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = copy.first,
+                                                            style = AppText.footnote(palette.sheetOnSurface, emphasized = true)
+                                                        )
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = copy.second,
+                                                            style = AppText.caption1(palette.sheetOnSurfaceVariant)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            text = "Nimo is provided as-is to offer quick floating shortcuts to standard Android system actions. You can enable, customize, or disable Nimo and its permissions at any time in Android System Settings.",
+                                            style = AppText.footnote(palette.sheetOnSurfaceVariant),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    Spacer(Modifier.height(18.dp))
                                     val closeInteraction = remember { MutableInteractionSource() }
                                     Button(
                                         onClick = { legalDialogType = null },
                                         interactionSource = closeInteraction,
                                         shapes = ButtonDefaults.shapes(),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = palette.primaryBtnBg,
-                                            contentColor = palette.primaryBtnText
+                                            containerColor = palette.sheetBtnBg,
+                                            contentColor = palette.sheetBtnText
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
                                             .instantPress(closeInteraction)
                                     ) {
-                                        Text("Done", style = AppText.footnote(palette.primaryBtnText, emphasized = true))
+                                        Text("Done", style = AppText.footnote(palette.sheetBtnText, emphasized = true))
                                     }
                                 }
                             }
@@ -2684,12 +2859,12 @@ private fun AssistantSettingsSheet(
                                 Column(modifier = Modifier.padding(24.dp)) {
                                     Text(
                                         text = "Crash reports",
-                                        style = AppText.headline(Color.White)
+                                        style = AppText.header(palette.sheetOnSurface)
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = "Stored privately on this device only. Nothing is uploaded.",
-                                        style = AppText.footnote(Color.White.copy(alpha = 0.68f))
+                                        style = AppText.footnote(palette.sheetOnSurfaceVariant)
                                     )
                                     Spacer(Modifier.height(12.dp))
                                     Box(
@@ -2700,7 +2875,7 @@ private fun AssistantSettingsSheet(
                                     ) {
                                         Text(
                                             text = crashLogContent.ifBlank { "No crash reports stored." },
-                                            style = AppText.caption1(Color.White.copy(alpha = 0.78f))
+                                            style = AppText.caption1(palette.sheetOnSurfaceVariant)
                                         )
                                     }
                                     Spacer(Modifier.height(18.dp))
@@ -2712,12 +2887,12 @@ private fun AssistantSettingsSheet(
                                             },
                                             shapes = ButtonDefaults.shapes(),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color.White.copy(alpha = 0.12f),
-                                                contentColor = Color.White
+                                                containerColor = palette.sheetOnSurface.copy(alpha = 0.10f),
+                                                contentColor = palette.sheetOnSurface
                                             ),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("Clear", style = AppText.footnote(Color.White, emphasized = true))
+                                            Text("Clear", style = AppText.footnote(palette.sheetOnSurface, emphasized = true))
                                         }
                                         Button(
                                             onClick = {
@@ -2734,33 +2909,37 @@ private fun AssistantSettingsSheet(
                                             },
                                             shapes = ButtonDefaults.shapes(),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color.White.copy(alpha = 0.12f),
-                                                contentColor = Color.White
+                                                containerColor = palette.sheetOnSurface.copy(alpha = 0.10f),
+                                                contentColor = palette.sheetOnSurface
                                             ),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("Send", style = AppText.footnote(Color.White, emphasized = true))
+                                            Text("Send", style = AppText.footnote(palette.sheetOnSurface, emphasized = true))
                                         }
                                         Button(
                                             onClick = { showCrashLogDialog = false },
                                             shapes = ButtonDefaults.shapes(),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = palette.primaryBtnBg,
-                                                contentColor = palette.primaryBtnText
+                                                containerColor = palette.sheetBtnBg,
+                                                contentColor = palette.sheetBtnText
                                             ),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("Close", style = AppText.footnote(palette.primaryBtnText, emphasized = true))
+                                            Text("Close", style = AppText.footnote(palette.sheetBtnText, emphasized = true))
                                         }
                                     }
                                 }
                             }
                         }
                     }
+
+                    if (showSuggestScreen) {
+                        FeatureBoardScreen(onBack = { showSuggestScreen = false })
+                    }
                 }
 
                 SheetLargeHeader(
-                    title = "ASSISTANT",
+                    title = "Settings",
                     subtitle = "Overlay & behavior",
                     blurProgressProvider = { (scrollState.value / 90f).coerceIn(0f, 1f) },
                     onSave = { onSave(draft) },
@@ -2808,13 +2987,13 @@ private fun ThemeModeOptionRow(
         Icon(
             imageVector = Icons.Rounded.Contrast,
             contentDescription = null,
-            tint = Color(0xFFD6E4FA),
+            tint = if (palette.isDark) Color(0xFFD6E4FA) else palette.accent,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.width(10.dp))
         Text(
             text = "App theme",
-            style = AppText.listRow(Color.White),
+            style = AppText.listRow(palette.sheetOnSurface),
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -2845,10 +3024,10 @@ private fun ThemeModeOptionRow(
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
                             colors = ToggleButtonDefaults.colors(
-                                containerColor = if (palette.isDark) palette.sheetRowPressed else Color.White.copy(alpha = 0.10f),
-                                contentColor = Color.White.copy(alpha = 0.85f),
-                                checkedContainerColor = palette.primaryBtnBg,
-                                checkedContentColor = palette.primaryBtnText
+                                containerColor = if (palette.isDark) palette.sheetRowPressed else palette.sheetOnSurface.copy(alpha = 0.10f),
+                                contentColor = palette.sheetOnSurface,
+                                checkedContainerColor = palette.sheetBtnBg,
+                                checkedContentColor = palette.sheetBtnText
                             ),
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier
@@ -2901,12 +3080,12 @@ private fun SegmentOptionCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
-            Text(title, style = AppText.listRow(Color.White))
+            Text(title, style = AppText.listRow(palette.sheetOnSurface))
         }
         Spacer(Modifier.height(2.dp))
         Text(
             subtitle,
-            style = AppText.footnote(Color.White.copy(alpha = 0.62f)),
+            style = AppText.footnote(palette.sheetOnSurfaceVariant),
             modifier = Modifier.padding(start = 32.dp)
         )
         Spacer(Modifier.height(12.dp))
@@ -2934,10 +3113,10 @@ private fun SegmentOptionCard(
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
                             colors = ToggleButtonDefaults.colors(
-                                containerColor = if (palette.isDark) palette.sheetRowPressed else Color.White.copy(alpha = 0.10f),
-                                contentColor = Color.White.copy(alpha = 0.85f),
-                                checkedContainerColor = palette.primaryBtnBg,
-                                checkedContentColor = palette.primaryBtnText
+                                containerColor = if (palette.isDark) palette.sheetRowPressed else palette.sheetOnSurface.copy(alpha = 0.10f),
+                                contentColor = palette.sheetOnSurface,
+                                checkedContainerColor = palette.sheetBtnBg,
+                                checkedContentColor = palette.sheetBtnText
                             ),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier
@@ -2949,7 +3128,7 @@ private fun SegmentOptionCard(
                             Text(
                                 text = label,
                                 style = AppText.footnote(
-                                    color = if (isChecked) palette.primaryBtnText else Color.White.copy(alpha = 0.88f),
+                                    color = if (isChecked) palette.sheetBtnText else palette.sheetOnSurface,
                                     emphasized = true
                                 ),
                                 maxLines = 1,
@@ -3004,14 +3183,16 @@ private fun ToggleOptionRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(title, style = AppText.listRow(Color.White))
+                Text(title, style = AppText.listRow(palette.sheetOnSurface))
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = AppText.footnote(Color.White.copy(alpha = 0.62f)),
-                modifier = Modifier.padding(start = 32.dp)
-            )
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = AppText.footnote(palette.sheetOnSurfaceVariant),
+                    modifier = Modifier.padding(start = 32.dp)
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Switch(
@@ -3020,8 +3201,8 @@ private fun ToggleOptionRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = palette.accent,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.78f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
+                uncheckedThumbColor = palette.sheetOnSurfaceVariant,
+                uncheckedTrackColor = palette.sheetOnSurface.copy(alpha = 0.12f)
             )
         )
     }
@@ -3062,13 +3243,13 @@ private fun AccessibilityTroubleDialog(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Trouble enabling Accessibility?",
-                    style = AppText.headline(Color.White),
+                    style = AppText.header(palette.sheetOnSurface),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "If Android shows “Restricted setting” or greys out Nimo:\n\n1. Tap Open App Info below\n2. Tap ⋮ (top-right) → Allow restricted settings\n3. Return to Accessibility Settings and enable Nimo",
-                    style = AppText.footnote(Color.White.copy(alpha = 0.80f)),
+                    style = AppText.footnote(palette.sheetOnSurfaceVariant),
                     textAlign = TextAlign.Start
                 )
                 Spacer(Modifier.height(20.dp))
@@ -3087,8 +3268,8 @@ private fun AccessibilityTroubleDialog(
                                 interactionSource = retryInteraction,
                                 shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White.copy(alpha = 0.12f),
-                                    contentColor = Color.White
+                                    containerColor = palette.sheetOnSurface.copy(alpha = 0.10f),
+                                    contentColor = palette.sheetOnSurface
                                 ),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
@@ -3097,7 +3278,7 @@ private fun AccessibilityTroubleDialog(
                                     .animateWidth(retryInteraction)
                                     .instantPress(retryInteraction)
                             ) {
-                                Text("Try again", style = AppText.footnote(Color.White, emphasized = true), maxLines = 1, softWrap = false)
+                                Text("Try again", style = AppText.footnote(palette.sheetOnSurface, emphasized = true), maxLines = 1, softWrap = false)
                             }
                         },
                         menuContent = {}
@@ -3165,19 +3346,19 @@ private fun CrashRecoveryDialog(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Nimo recovered from an issue",
-                    style = AppText.headline(Color.White),
+                    style = AppText.header(palette.sheetOnSurface),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "An unexpected device error occurred during your last session. You can continue normally or send us the diagnostic note so we can fix it for your phone.",
-                    style = AppText.footnote(Color.White.copy(alpha = 0.78f)),
+                    style = AppText.footnote(palette.sheetOnSurfaceVariant),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = crashSummary,
-                    style = AppText.caption1(Color.White.copy(alpha = 0.56f)),
+                    style = AppText.caption1(palette.sheetOnSurfaceVariant),
                     textAlign = TextAlign.Center,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
@@ -3198,8 +3379,8 @@ private fun CrashRecoveryDialog(
                                 interactionSource = dismissInteraction,
                                 shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White.copy(alpha = 0.12f),
-                                    contentColor = Color.White
+                                    containerColor = palette.sheetOnSurface.copy(alpha = 0.10f),
+                                    contentColor = palette.sheetOnSurface
                                 ),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
@@ -3208,7 +3389,7 @@ private fun CrashRecoveryDialog(
                                     .animateWidth(dismissInteraction)
                                     .instantPress(dismissInteraction)
                             ) {
-                                Text("Dismiss", style = AppText.footnote(Color.White, emphasized = true), maxLines = 1, softWrap = false)
+                                Text("Dismiss", style = AppText.footnote(palette.sheetOnSurface, emphasized = true), maxLines = 1, softWrap = false)
                             }
                         },
                         menuContent = {}
@@ -3296,13 +3477,13 @@ private fun AccessibilityDisclosureDialog(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "Why Nimo needs Accessibility access",
-                    style = AppText.headline(Color.White),
+                    style = AppText.header(palette.sheetOnSurface),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Nimo uses Android Accessibility actions only when you tap a shortcut. This lets it perform actions such as Home, Back, screenshot, lock screen, notifications and opening the power menu. The service does not read screen content, inspect app text, record accessibility events or send this information anywhere. You can turn the service off at any time in Android Settings.",
-                    style = AppText.footnote(Color.White.copy(alpha = 0.78f)),
+                    style = AppText.footnote(palette.sheetOnSurfaceVariant),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(22.dp))
@@ -3323,8 +3504,8 @@ private fun AccessibilityDisclosureDialog(
                                 interactionSource = noInteraction,
                                 shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White.copy(alpha = 0.12f),
-                                    contentColor = Color.White
+                                    containerColor = palette.sheetOnSurface.copy(alpha = 0.10f),
+                                    contentColor = palette.sheetOnSurface
                                 ),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
@@ -3335,7 +3516,7 @@ private fun AccessibilityDisclosureDialog(
                             ) {
                                 Text(
                                     "Not now",
-                                    style = AppText.footnote(Color.White, emphasized = true),
+                                    style = AppText.footnote(palette.sheetOnSurface, emphasized = true),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -3370,6 +3551,66 @@ private fun AccessibilityDisclosureDialog(
                         },
                         menuContent = {}
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AnalyticsConsentDialog(onAllow: () -> Unit, onDecline: () -> Unit) {
+    val palette = LocalTouchPalette.current
+    Dialog(onDismissRequest = onDecline) {
+        Surface(
+            color = palette.dialogBg,
+            shape = RoundedCornerShape(28.dp),
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    "Help improve Nimo?",
+                    style = AppText.header(palette.sheetOnSurface),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Share anonymous usage data - which features are used, app version and device model. No personal data, screen content or keystrokes are ever collected. You can change this anytime in Settings → Privacy.",
+                    style = AppText.footnote(palette.sheetOnSurfaceVariant),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onDecline,
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.sheetSecondaryBg,
+                            contentColor = palette.sheetSecondaryText
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("No thanks", style = AppText.footnote(palette.sheetSecondaryText, emphasized = true))
+                    }
+                    Button(
+                        onClick = onAllow,
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.sheetBtnBg,
+                            contentColor = palette.sheetBtnText
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Allow", style = AppText.footnote(palette.sheetBtnText, emphasized = true))
+                    }
                 }
             }
         }

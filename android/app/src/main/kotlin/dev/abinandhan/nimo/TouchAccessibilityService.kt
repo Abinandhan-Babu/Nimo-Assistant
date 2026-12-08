@@ -1,4 +1,4 @@
-package com.example.touch_assistant
+package dev.abinandhan.nimo
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Build

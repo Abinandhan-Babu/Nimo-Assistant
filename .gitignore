@@ -15,3 +15,7 @@ android/local.properties
 *.aab
 *.keystore
 *.jks
+
+# Release signing (never commit)
+keystore.properties
+*.jks

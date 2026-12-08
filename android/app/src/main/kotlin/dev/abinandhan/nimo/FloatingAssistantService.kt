@@ -1,4 +1,4 @@
-package com.example.touch_assistant
+package dev.abinandhan.nimo
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -139,8 +139,8 @@ class FloatingAssistantService : Service() {
     }
 
     companion object {
-        const val ACTION_REFRESH_CONFIG = "com.example.touch_assistant.REFRESH_CONFIG"
-        const val ACTION_RESET_POSITION = "com.example.touch_assistant.RESET_POSITION"
+        const val ACTION_REFRESH_CONFIG = "dev.abinandhan.nimo.REFRESH_CONFIG"
+        const val ACTION_RESET_POSITION = "dev.abinandhan.nimo.RESET_POSITION"
         @Volatile private var activeInstance: FloatingAssistantService? = null
         val isRunning: Boolean
             get() = activeInstance != null
@@ -727,7 +727,7 @@ class FloatingAssistantService : Service() {
         isPanelDismissing = false
         mainHandler.removeCallbacks(autoDimRunnable)
         bubble?.visibility = View.INVISIBLE
-        Analytics.track(this, "ring_opened")
+        Analytics.track(this, "assistant_opened")
 
         val palette = currentPalette()
         val hubSize = dp(260)
@@ -862,7 +862,7 @@ class FloatingAssistantService : Service() {
                     triggerHaptic(heavy = false)
                     Analytics.track(
                         this@FloatingAssistantService,
-                        "action_used",
+                        "shortcut_used",
                         mapOf("action" to if (item.action.startsWith("app:")) "custom_app" else item.action)
                     )
                     when {
@@ -1265,7 +1265,6 @@ class FloatingAssistantService : Service() {
 
     private fun showBlackoutOverlay() {
         if (blackoutView != null) return
-        Analytics.track(this, "blackout_shown")
         mainHandler.removeCallbacks(autoDimRunnable)
         bubble?.visibility = View.INVISIBLE
 

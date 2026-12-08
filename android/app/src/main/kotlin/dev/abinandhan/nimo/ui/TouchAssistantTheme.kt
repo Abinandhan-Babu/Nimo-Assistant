@@ -1,4 +1,4 @@
-package com.example.touch_assistant.ui
+package dev.abinandhan.nimo.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -7,7 +7,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -27,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import com.example.touch_assistant.R
+import dev.abinandhan.nimo.R
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -90,6 +92,15 @@ object AppText {
         fontSize = 17.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.41).sp,
+        color = color
+    )
+
+    /** Display header: always the Organize font. */
+    fun header(color: Color = Color.White) = TextStyle(
+        fontFamily = OrganizeDisplayFamily,
+        fontSize = 22.sp,
+        lineHeight = 26.sp,
+        letterSpacing = 0.5.sp,
         color = color
     )
 
@@ -195,6 +206,12 @@ data class TouchUiPalette(
     val sheetRowRest: Color,
     val sheetRowSelected: Color,
     val sheetRowPressed: Color,
+    val sheetOnSurface: Color,
+    val sheetOnSurfaceVariant: Color,
+    val sheetBtnBg: Color,
+    val sheetBtnText: Color,
+    val sheetSecondaryBg: Color,
+    val sheetSecondaryText: Color,
     val dialogBg: Color,
     val toastBg: Color,
     val toastContent: Color,
@@ -217,11 +234,17 @@ private val LightUiPalette = TouchUiPalette(
     secondaryBtnContent = Color.White,
     permRowRest = Color.White.copy(alpha = 0.16f),
     permRowPressed = Color.White.copy(alpha = 0.25f),
-    sheetBg = Color(0xFF101929),
-    sheetRowRest = Color.White.copy(alpha = 0.06f),
-    sheetRowSelected = Color.White.copy(alpha = 0.14f),
-    sheetRowPressed = Color.White.copy(alpha = 0.22f),
-    dialogBg = Color(0xFF152033),
+    sheetBg = Color.White,
+    sheetRowRest = Color(0xFFF3F5F9),
+    sheetRowSelected = Color(0xFFE3EEFF),
+    sheetRowPressed = Color(0xFFD6E4FA),
+    sheetOnSurface = Color(0xFF111827),
+    sheetOnSurfaceVariant = Color(0xFF526074),
+    sheetBtnBg = Color(0xFF0A74FF),
+    sheetBtnText = Color.White,
+    sheetSecondaryBg = Color(0xFFE8EEF7),
+    sheetSecondaryText = Color(0xFF1E293B),
+    dialogBg = Color.White,
     toastBg = Color(0xFF101929),
     toastContent = Color.White,
     accent = Color(0xFF0A74FF),
@@ -252,6 +275,12 @@ private fun m3DarkUiPalette(cs: ColorScheme): TouchUiPalette = TouchUiPalette(
     sheetRowRest = cs.surfaceContainer,
     sheetRowSelected = cs.secondaryContainer.copy(alpha = 0.65f),
     sheetRowPressed = cs.surfaceContainerHighest,
+    sheetOnSurface = cs.onSurface,
+    sheetOnSurfaceVariant = cs.onSurfaceVariant,
+    sheetBtnBg = cs.primary,
+    sheetBtnText = cs.onPrimary,
+    sheetSecondaryBg = cs.secondaryContainer,
+    sheetSecondaryText = cs.onSecondaryContainer,
     dialogBg = cs.surfaceContainerHigh,
     toastBg = cs.inverseSurface,
     toastContent = cs.inverseOnSurface,
@@ -262,16 +291,25 @@ private fun m3DarkUiPalette(cs: ColorScheme): TouchUiPalette = TouchUiPalette(
 
 val LocalTouchPalette = staticCompositionLocalOf { LightUiPalette }
 
-private val TouchLightColorScheme = darkColorScheme(
+private val TouchLightColorScheme = lightColorScheme(
     primary = Color(0xFF0A74FF),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD6E8FF),
     onPrimaryContainer = Color(0xFF0D3068),
-    secondary = Color(0xFF818CF8),
-    surface = Color(0xFF101929),
-    onSurface = Color.White,
-    surfaceContainerHigh = Color(0xFF1D293D),
-    onSurfaceVariant = Color(0xB8FFFFFF)
+    secondary = Color(0xFF4F46E5),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8EEF7),
+    onSecondaryContainer = Color(0xFF1E293B),
+    surface = Color.White,
+    onSurface = Color(0xFF111827),
+    onSurfaceVariant = Color(0xFF526074),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF3F5F9),
+    surfaceContainerHigh = Color(0xFFEAEFF6),
+    surfaceContainerHighest = Color(0xFFDDE5F0),
+    errorContainer = Color(0xFFFFE4E6),
+    onErrorContainer = Color(0xFFB91C1C)
 )
 
 private val TouchDarkColorScheme = darkColorScheme(
@@ -315,7 +353,41 @@ fun TouchAssistantExpressiveTheme(
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
+            typography = NimoTypography,
             content = content
         )
     }
 }
+
+/** App-wide M3 typography: every default-styled component uses the NIMO font. */
+private fun Typography.withFontFamily(family: FontFamily): Typography = Typography(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family),
+    titleLarge = titleLarge.copy(fontFamily = family),
+    titleMedium = titleMedium.copy(fontFamily = family),
+    titleSmall = titleSmall.copy(fontFamily = family),
+    bodyLarge = bodyLarge.copy(fontFamily = family),
+    bodyMedium = bodyMedium.copy(fontFamily = family),
+    bodySmall = bodySmall.copy(fontFamily = family),
+    labelLarge = labelLarge.copy(fontFamily = family),
+    labelMedium = labelMedium.copy(fontFamily = family),
+    labelSmall = labelSmall.copy(fontFamily = family)
+)
+
+val NimoTypography: Typography = Typography()
+    .withFontFamily(alloFamily(480, 16f, 50f))
+    .withHeaderFamily(OrganizeDisplayFamily)
+
+/** Display + headline styles are headers: they always use the Organize font. */
+private fun Typography.withHeaderFamily(family: FontFamily): Typography = copy(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family)
+)

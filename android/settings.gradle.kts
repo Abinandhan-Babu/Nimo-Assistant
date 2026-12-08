@@ -1,3 +1,4 @@
+rootProject.name = "NIMO"
 pluginManagement {
     repositories {
         google()

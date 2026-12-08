@@ -1,4 +1,4 @@
-# Nimo
+# NIMO
 
 Quick access to the things you use most, from anywhere on your phone.
 

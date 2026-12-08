@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// Nimo community feature board - paste into
+// Firebase console -> Firestore Database -> Rules.
+//
+// Anyone can read suggestions and post one anonymous idea. Counters may move
+// by one per write (likes/dislikes +/-1, reports +1); nothing else can change.
+//
+// Tradeoffs (anonymous clients cannot prove who they are without auth):
+// - In-app delete works for suggestions written while signed in anonymously
+//   (Firebase Authentication -> Anonymous must be enabled). Old posts without
+//   an authorUid can only be deleted from the Firebase console.
+// - Status/devNote edits from the app are allowed only for the developer
+//   account below (see isDeveloper()).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isDeveloper() {
+      return request.auth != null
+             && request.auth.uid == 'i6ldpSwkPNdCQXqTgUVugWU8j8w1';
+    }
+    match /suggestions/{suggestion} {
+      allow read: if true;
+
+      allow create: if request.resource.data.keys().hasOnly(
+                        ['subject', 'description', 'category', 'status', 'devNote',
+                         'devUpdatedAt', 'likes', 'dislikes', 'reports', 'authorUid', 'createdAt'])
+                    && request.resource.data.subject is string
+                    && request.resource.data.subject.size() > 0
+                    && request.resource.data.subject.size() <= 80
+                    && request.resource.data.description is string
+                    && request.resource.data.description.size() <= 600
+                    && request.resource.data.status == 'under_review'
+                    && request.resource.data.devNote == ''
+                    && request.resource.data.devUpdatedAt == 0
+                    && request.resource.data.likes == 0
+                    && request.resource.data.dislikes == 0
+                    && (!('reports' in request.resource.data) || request.resource.data.reports == 0)
+                    // Ownership claim must match the signed-in uid (empty = no claim)
+                    && (!('authorUid' in request.resource.data)
+                        || request.resource.data.authorUid == ''
+                        || (request.auth != null
+                            && request.resource.data.authorUid == request.auth.uid));
+
+      allow update: if (
+                        // Upvote: signed in, one vote per user, counter moves with it
+                        request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['likes', 'voters'])
+                        && request.resource.data.voters.diff(resource.data.get('voters', {}))
+                          .affectedKeys().hasOnly([request.auth.uid])
+                        && (
+                            (!(request.auth.uid in resource.data.get('voters', {}))
+                             && request.resource.data.voters.keys().hasAny([request.auth.uid])
+                             && ((resource.data.likes >= 0 && request.resource.data.likes == resource.data.likes + 1)
+                                 || (resource.data.likes < 0 && request.resource.data.likes == 1)))
+                            || ((request.auth.uid in resource.data.get('voters', {}))
+                             && !request.resource.data.voters.keys().hasAny([request.auth.uid])
+                             && ((resource.data.likes > 0 && request.resource.data.likes == resource.data.likes - 1)
+                                 || (resource.data.likes <= 0 && request.resource.data.likes == 0)))
+                        )
+                    ) || (
+                        // Report: signed in, one report per user, only +1
+                        request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['reports', 'reporters'])
+                        && request.resource.data.reporters.diff(resource.data.get('reporters', {}))
+                          .affectedKeys().hasOnly([request.auth.uid])
+                        && request.resource.data.reporters.keys().hasAny([request.auth.uid])
+                        && request.resource.data.reports == resource.data.get('reports', 0) + 1
+                    ) || (
+                        // Developer controls: status + official note
+                        isDeveloper()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['status', 'devNote', 'devUpdatedAt'])
+                    );
+
+      allow delete: if (request.auth != null
+                        && resource.data.get('authorUid', '') == request.auth.uid)
+                    || isDeveloper();
+    }
+  }
+}

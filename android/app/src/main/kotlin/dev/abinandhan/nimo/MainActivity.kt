@@ -1,4 +1,4 @@
-package com.example.touch_assistant
+package dev.abinandhan.nimo
 
 import android.app.Activity
 import android.content.ComponentName
@@ -26,8 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
-import com.example.touch_assistant.ui.TouchAssistantApp
-import com.example.touch_assistant.ui.TouchAssistantExpressiveTheme
+import dev.abinandhan.nimo.ui.TouchAssistantApp
+import dev.abinandhan.nimo.ui.TouchAssistantExpressiveTheme
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -41,6 +41,18 @@ class MainActivity : ComponentActivity() {
         CrashRecovery.install(applicationContext)
         Analytics.applyConsent(this)
         Analytics.track(applicationContext, "app_open")
+        SuggestionsRepo.ensureAuth(applicationContext)
+        try {
+            val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            com.google.firebase.appcheck.FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                if (debuggable) {
+                    com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory.getInstance()
+                } else {
+                    com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance()
+                }
+            )
+        } catch (_: Exception) {
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -75,7 +87,7 @@ data class AssistantSettings(
     val snapToEdge: Boolean = true,
     val haptics: Boolean = true,
     val autoDim: Boolean = false,
-    val analyticsEnabled: Boolean = true
+    val analyticsEnabled: Boolean = false
 )
 
 data class InstalledApp(
@@ -251,7 +263,7 @@ object AssistantRepo {
             snapToEdge = prefs.getBoolean("snap_to_edge", true),
             haptics = prefs.getBoolean("haptics_enabled", true),
             autoDim = prefs.getBoolean("auto_dim", false),
-            analyticsEnabled = prefs.getBoolean(Analytics.KEY_ENABLED, true)
+            analyticsEnabled = prefs.getBoolean(Analytics.KEY_ENABLED, false)
         )
     }
 

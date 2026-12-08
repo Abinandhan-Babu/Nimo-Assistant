@@ -1,4 +1,4 @@
-package com.example.touch_assistant
+package dev.abinandhan.nimo
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -34,18 +34,44 @@ object Analytics {
 
     private const val PREFS = "touch_assistant_prefs"
     const val KEY_ENABLED = "analytics_enabled"
+    private const val KEY_CONSENT_ASKED = "analytics_consent_asked"
     private const val KEY_INSTALL_ID = "analytics_install_id"
     private const val KEY_QUEUE = "analytics_queue"
     private const val KEY_LAST_UPLOAD = "analytics_last_upload"
     private const val MAX_QUEUE = 200
     private const val UPLOAD_INTERVAL_MS = 15 * 60 * 1000L
 
+    /** Only these events are ever sent. Keep in sync with the case study event table. */
+    private val TRACKED_EVENTS = setOf(
+        "app_open",
+        "assistant_opened",
+        "shortcut_used",
+        "shortcut_customized",
+        "permission_granted",
+        "permission_denied",
+        "settings_changed"
+    )
+
     private val executor = Executors.newSingleThreadExecutor()
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
+
+    fun consentAsked(context: Context): Boolean = prefs(context).getBoolean(KEY_CONSENT_ASKED, false)
+
+    /** Stores the user's answer from the first-run consent dialog. */
+    fun recordConsent(context: Context, allow: Boolean) {
+        prefs(context).edit()
+            .putBoolean(KEY_CONSENT_ASKED, true)
+            .putBoolean(KEY_ENABLED, allow)
+            .apply()
+        try {
+            firebase(context)?.setAnalyticsCollectionEnabled(allow)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun firebase(context: Context): FirebaseAnalytics? = try {
         if (FirebaseApp.getApps(context).isNotEmpty()) FirebaseAnalytics.getInstance(context) else null
@@ -73,6 +99,7 @@ object Analytics {
 
     /** Records one anonymous event. Never blocks the caller. */
     fun track(context: Context, name: String, props: Map<String, Any?> = emptyMap()) {
+        if (name !in TRACKED_EVENTS) return
         if (!isEnabled(context)) return
         try {
             val bundle = Bundle().apply {

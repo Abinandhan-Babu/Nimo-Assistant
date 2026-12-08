@@ -14,7 +14,7 @@
     </queries>
 
     <application
-        android:label="Nimo"
+        android:label="NIMO"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:allowBackup="false"
@@ -36,7 +36,7 @@
         </activity>
         <service
             android:name=".TouchAccessibilityService"
-            android:label="Nimo"
+            android:label="NIMO"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
